@@ -10,12 +10,13 @@ class KirokuRepository(
         return dao.observeByCategory(category)
     }
 
-    suspend fun addEntry(title: String, category: String) {
+    suspend fun addEntry(title: String, japaneseTitle: String, category: String) {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return
         dao.insert(
             MediaEntryEntity(
                 title = cleanTitle,
+                japaneseTitle = japaneseTitle.trim(),
                 category = category
             )
         )
@@ -25,12 +26,18 @@ class KirokuRepository(
         dao.update(entry.copy(isDone = !entry.isDone))
     }
 
-    suspend fun updateEntry(entry: MediaEntryEntity, newTitle: String, newCategory: String) {
+    suspend fun updateEntry(
+        entry: MediaEntryEntity,
+        newTitle: String,
+        newJapaneseTitle: String,
+        newCategory: String
+    ) {
         val cleanTitle = newTitle.trim()
         if (cleanTitle.isEmpty()) return
         dao.update(
             entry.copy(
                 title = cleanTitle,
+                japaneseTitle = newJapaneseTitle.trim(),
                 category = newCategory
             )
         )

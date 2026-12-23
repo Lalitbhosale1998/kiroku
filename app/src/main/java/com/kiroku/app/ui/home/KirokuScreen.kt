@@ -128,8 +128,10 @@ import com.kiroku.app.data.StatusFilter
 import com.kiroku.app.ui.components.DoneShapeBurst
 import com.kiroku.app.ui.components.ExpressiveBackdrop
 import com.kiroku.app.ui.components.rememberPixelHaptics
+import com.kiroku.app.ui.theme.JapaneseLocale
 import com.kiroku.app.ui.theme.KiwiMaruFontFamily
 import com.kiroku.app.ui.theme.WdxlLubrifontFamily
+import com.kiroku.app.ui.theme.japaneseFontFor
 import com.kiroku.app.ui.theme.rememberAnimatedOutfitFontFamily
 import com.kiroku.app.ui.theme.rememberEntryTitleTextStyle
 import kotlinx.coroutines.CancellationException
@@ -189,13 +191,13 @@ fun KirokuRoute(
         onDismissEditor = {
             viewModel.dismissEditorSheet()
         },
-        onSaveNew = { title, category ->
+        onSaveNew = { title, japaneseTitle, category ->
             haptics.donePop()
-            viewModel.addEntry(title, category)
+            viewModel.addEntry(title, japaneseTitle, category)
         },
-        onSaveEdit = { entry, title, category ->
+        onSaveEdit = { entry, title, japaneseTitle, category ->
             haptics.donePop()
-            viewModel.saveEdit(entry, title, category)
+            viewModel.saveEdit(entry, title, japaneseTitle, category)
         },
         onDeleteEntry = { entry ->
             haptics.remove()
@@ -233,8 +235,8 @@ private fun KirokuScreen(
     onOpenAdd: () -> Unit,
     onOpenEdit: (MediaEntryEntity) -> Unit,
     onDismissEditor: () -> Unit,
-    onSaveNew: (String, String) -> Unit,
-    onSaveEdit: (MediaEntryEntity, String, String) -> Unit,
+    onSaveNew: (String, String, String) -> Unit,
+    onSaveEdit: (MediaEntryEntity, String, String, String) -> Unit,
     onDeleteEntry: (MediaEntryEntity) -> Unit,
     onToggleSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -788,10 +790,11 @@ private fun MediaEntryCard(
 
                 AnimatedEntryTitle(
                     title = entry.title,
+                    japaneseTitle = entry.japaneseTitle,
                     fontStyle = fontStyle,
                     targetWeight = targetWeight,
                     color = titleColor,
-                    maxLines = 3,
+                    maxLines = 2,
                     label = "entry_title_${entry.id}"
                 )
             }
@@ -806,6 +809,7 @@ private fun MediaEntryCard(
             ) {
                 AnimatedEntryTitle(
                     title = entry.title,
+                    japaneseTitle = entry.japaneseTitle,
                     fontStyle = fontStyle,
                     targetWeight = targetWeight,
                     color = titleColor,
@@ -823,6 +827,7 @@ private fun MediaEntryCard(
 @Composable
 private fun AnimatedEntryTitle(
     title: String,
+    japaneseTitle: String,
     fontStyle: AppFontStyle,
     targetWeight: Int,
     color: Color,
@@ -855,13 +860,28 @@ private fun AnimatedEntryTitle(
             targetWeight = targetWeight,
             label = "${label}_wght"
         )
-        Text(
-            text = title,
-            style = style,
-            color = color,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = style,
+                color = color,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (japaneseTitle.isNotBlank()) {
+                Text(
+                    text = japaneseTitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = japaneseFontFor(activeFont),
+                        fontSize = 13.5.sp,
+                        localeList = JapaneseLocale
+                    ),
+                    color = color.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -1118,8 +1138,8 @@ private fun EntryEditorBottomSheet(
     defaultCategory: String,
     fontStyle: AppFontStyle,
     onDismiss: () -> Unit,
-    onAdd: (String, String) -> Unit,
-    onSaveEdit: (MediaEntryEntity, String, String) -> Unit,
+    onAdd: (String, String, String) -> Unit,
+    onSaveEdit: (MediaEntryEntity, String, String, String) -> Unit,
     onDelete: (MediaEntryEntity) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1127,10 +1147,19 @@ private fun EntryEditorBottomSheet(
     var title by remember(editingEntry?.id) {
         mutableStateOf(editingEntry?.title.orEmpty())
     }
+    var japaneseTitle by remember(editingEntry?.id) {
+        mutableStateOf(editingEntry?.japaneseTitle.orEmpty())
+    }
     var category by remember(editingEntry?.id, defaultCategory) {
         mutableStateOf(editingEntry?.category ?: defaultCategory)
     }
     val focusRequester = remember { FocusRequester() }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        focusedBorderColor = MaterialTheme.colorScheme.tertiary,
+        unfocusedBorderColor = Color.Transparent
+    )
 
     LaunchedEffect(editingEntry?.id) {
         delay(100L)
@@ -1140,9 +1169,9 @@ private fun EntryEditorBottomSheet(
     val submit: () -> Unit = {
         if (title.isNotBlank()) {
             if (editingEntry != null) {
-                onSaveEdit(editingEntry, title, category)
+                onSaveEdit(editingEntry, title, japaneseTitle, category)
             } else {
-                onAdd(title, category)
+                onAdd(title, japaneseTitle, category)
             }
         }
     }
@@ -1158,7 +1187,7 @@ private fun EntryEditorBottomSheet(
                 .imePadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
                 text = if (isEditing) "Edit" else "Add",
@@ -1183,20 +1212,31 @@ private fun EntryEditorBottomSheet(
                     targetWeight = 540,
                     label = "editor_title_wght"
                 ),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedBorderColor = MaterialTheme.colorScheme.tertiary,
-                    unfocusedBorderColor = Color.Transparent
-                ),
+                colors = fieldColors,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Done
+                    imeAction = ImeAction.Next
                 ),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
+            )
+
+            OutlinedTextField(
+                value = japaneseTitle,
+                onValueChange = { japaneseTitle = it },
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                label = { Text("Japanese name (optional)") },
+                textStyle = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = japaneseFontFor(fontStyle),
+                    fontWeight = FontWeight.Normal,
+                    localeList = JapaneseLocale
+                ),
+                colors = fieldColors,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.fillMaxWidth()
             )
 
             Row(

@@ -99,6 +99,10 @@ fun rememberEntryTitleTextStyle(
     }
 }
 
+fun japaneseFontFor(fontStyle: AppFontStyle): FontFamily {
+    return if (fontStyle == AppFontStyle.WDXL) WdxlLubrifontFamily else KiwiMaruFontFamily
+}
+
 @Composable
 fun rememberAnimatedOutfitFontFamily(
     targetWeight: Int,

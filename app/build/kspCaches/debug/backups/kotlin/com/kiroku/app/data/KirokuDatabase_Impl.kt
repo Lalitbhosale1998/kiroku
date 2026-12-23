@@ -32,11 +32,11 @@ public class KirokuDatabase_Impl : KirokuDatabase() {
   }
 
   protected override fun createOpenDelegate(): RoomOpenDelegate {
-    val _openDelegate: RoomOpenDelegate = object : RoomOpenDelegate(1, "c9343fa968761efc5d664fa7692ea45c", "bd2294d165151c3a426f888ec3bb9684") {
+    val _openDelegate: RoomOpenDelegate = object : RoomOpenDelegate(2, "138a25bb0fb753511f3367d62ca8ef8b", "ebbeb5d7fadbb6b90cc056a65844c76a") {
       public override fun createAllTables(connection: SQLiteConnection) {
-        connection.execSQL("CREATE TABLE IF NOT EXISTS `media_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL, `isDone` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)")
+        connection.execSQL("CREATE TABLE IF NOT EXISTS `media_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `japaneseTitle` TEXT NOT NULL, `category` TEXT NOT NULL, `isDone` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)")
         connection.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
-        connection.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c9343fa968761efc5d664fa7692ea45c')")
+        connection.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '138a25bb0fb753511f3367d62ca8ef8b')")
       }
 
       public override fun dropAllTables(connection: SQLiteConnection) {
@@ -61,6 +61,7 @@ public class KirokuDatabase_Impl : KirokuDatabase() {
         val _columnsMediaEntries: MutableMap<String, TableInfo.Column> = mutableMapOf()
         _columnsMediaEntries.put("id", TableInfo.Column("id", "INTEGER", true, 1, null, TableInfo.CREATED_FROM_ENTITY))
         _columnsMediaEntries.put("title", TableInfo.Column("title", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY))
+        _columnsMediaEntries.put("japaneseTitle", TableInfo.Column("japaneseTitle", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY))
         _columnsMediaEntries.put("category", TableInfo.Column("category", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY))
         _columnsMediaEntries.put("isDone", TableInfo.Column("isDone", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY))
         _columnsMediaEntries.put("createdAt", TableInfo.Column("createdAt", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY))

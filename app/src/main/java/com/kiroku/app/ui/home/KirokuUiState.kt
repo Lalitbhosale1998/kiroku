@@ -38,7 +38,9 @@ data class KirokuUiState(
                     StatusFilter.ACTIVE -> !entry.isDone
                     StatusFilter.DONE -> entry.isDone
                 }
-                val matchesSearch = query.isEmpty() || entry.title.contains(query, ignoreCase = true)
+                val matchesSearch = query.isEmpty() ||
+                    entry.title.contains(query, ignoreCase = true) ||
+                    entry.japaneseTitle.contains(query, ignoreCase = true)
                 matchesFilter && matchesSearch
             }
         }

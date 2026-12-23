@@ -45,6 +45,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -388,6 +389,7 @@ private fun KirokuScreen(
                         bottomClearance = safeInsets.calculateBottomPadding() + 96.dp
                     )
                 } else if (page.isGridLayout) {
+                    val total = page.visibleEntries.size
                     LazyVerticalStaggeredGrid(
                         columns = StaggeredGridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
@@ -400,13 +402,19 @@ private fun KirokuScreen(
                     ) {
                         itemsIndexed(
                             items = page.visibleEntries,
-                            key = { _, entry -> entry.id }
+                            key = { _, entry -> entry.id },
+                            span = { index, _ ->
+                                if (resolveGridRole(index, total) == GridCardRole.GRID_HERO_WIDE) {
+                                    StaggeredGridItemSpan.FullLine
+                                } else {
+                                    StaggeredGridItemSpan.SingleLane
+                                }
+                            }
                         ) { index, entry ->
                             MediaEntryCard(
                                 entry = entry,
                                 fontStyle = uiState.fontStyle,
-                                isGrid = true,
-                                staggerIndex = index,
+                                role = resolveGridRole(index, total),
                                 onToggleDone = { onToggleDone(entry) },
                                 onLongPress = { onOpenEdit(entry) },
                                 modifier = Modifier.animateItem()
@@ -429,8 +437,7 @@ private fun KirokuScreen(
                             MediaEntryCard(
                                 entry = entry,
                                 fontStyle = uiState.fontStyle,
-                                isGrid = false,
-                                staggerIndex = 0,
+                                role = GridCardRole.LIST_ROW,
                                 onToggleDone = { onToggleDone(entry) },
                                 onLongPress = { onOpenEdit(entry) },
                                 modifier = Modifier.animateItem()
@@ -635,12 +642,37 @@ private fun CategoryButtonGroup(
     }
 }
 
+private enum class GridCardRole {
+    LIST_ROW,
+    GRID_HERO_WIDE,
+    GRID_TALL_LEAF,
+    GRID_COMPACT_PILL,
+    GRID_MEDIUM_SOFT
+}
+
+private fun resolveGridRole(index: Int, totalCount: Int): GridCardRole {
+    if (totalCount <= 1) return GridCardRole.GRID_HERO_WIDE
+    if (totalCount >= 3 && index % 4 == 0) return GridCardRole.GRID_HERO_WIDE
+    val pos = if (totalCount >= 3) index % 4 else index + 1
+    return when (pos) {
+        1 -> GridCardRole.GRID_TALL_LEAF
+        2 -> GridCardRole.GRID_COMPACT_PILL
+        else -> GridCardRole.GRID_MEDIUM_SOFT
+    }
+}
+
+@Composable
+private fun categoryWatermarkShape(category: String) = when (category) {
+    MediaCategory.SERIES -> MaterialShapes.SoftBurst.toShape()
+    MediaCategory.GAME -> MaterialShapes.Clover4Leaf.toShape()
+    else -> MaterialShapes.Sunny.toShape()
+}
+
 @Composable
 private fun MediaEntryCard(
     entry: MediaEntryEntity,
     fontStyle: AppFontStyle,
-    isGrid: Boolean,
-    staggerIndex: Int,
+    role: GridCardRole,
     onToggleDone: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
@@ -654,21 +686,41 @@ private fun MediaEntryCard(
         animationSpec = motionScheme.fastSpatialSpec(),
         label = "entry_press_scale"
     )
-    val cornerRadius by animateDpAsState(
-        targetValue = when {
-            isGrid && entry.isDone -> 34.dp
-            isGrid -> 26.dp
-            entry.isDone -> 32.dp
-            else -> 22.dp
-        },
-        animationSpec = motionScheme.defaultSpatialSpec(),
-        label = "entry_corner_morph"
-    )
+
+    val (targetTL, targetTR, targetBR, targetBL) = when (role) {
+        GridCardRole.GRID_HERO_WIDE -> {
+            val r = if (entry.isDone) 36.dp else 28.dp
+            listOf(r, r, r, r)
+        }
+        GridCardRole.GRID_TALL_LEAF -> {
+            val big = if (entry.isDone) 38.dp else 34.dp
+            val small = if (entry.isDone) 22.dp else 14.dp
+            listOf(big, small, big, small)
+        }
+        GridCardRole.GRID_COMPACT_PILL -> {
+            val r = if (entry.isDone) 42.dp else 36.dp
+            listOf(r, r, r, r)
+        }
+        GridCardRole.GRID_MEDIUM_SOFT -> {
+            val big = if (entry.isDone) 36.dp else 32.dp
+            val small = if (entry.isDone) 22.dp else 14.dp
+            listOf(small, big, small, big)
+        }
+        GridCardRole.LIST_ROW -> {
+            val r = if (entry.isDone) 32.dp else 22.dp
+            listOf(r, r, r, r)
+        }
+    }
+    val topStart by animateDpAsState(targetTL, motionScheme.defaultSpatialSpec(), label = "c_tl")
+    val topEnd by animateDpAsState(targetTR, motionScheme.defaultSpatialSpec(), label = "c_tr")
+    val bottomEnd by animateDpAsState(targetBR, motionScheme.defaultSpatialSpec(), label = "c_br")
+    val bottomStart by animateDpAsState(targetBL, motionScheme.defaultSpatialSpec(), label = "c_bl")
+
     val containerColor by animateColorAsState(
-        targetValue = if (entry.isDone) {
-            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+        targetValue = when {
+            entry.isDone -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
+            role == GridCardRole.GRID_HERO_WIDE -> MaterialTheme.colorScheme.surfaceContainerHighest
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "entry_bg_color"
@@ -748,7 +800,12 @@ private fun MediaEntryCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(cornerRadius),
+        shape = RoundedCornerShape(
+            topStart = topStart,
+            topEnd = topEnd,
+            bottomEnd = bottomEnd,
+            bottomStart = bottomStart
+        ),
         color = containerColor,
         border = BorderStroke(1.25.dp, borderColor),
         modifier = modifier
@@ -767,58 +824,109 @@ private fun MediaEntryCard(
         val targetWeight = when {
             isPressed -> 780
             entry.isDone -> 640
+            role == GridCardRole.GRID_HERO_WIDE || role == GridCardRole.GRID_TALL_LEAF -> 580
             else -> 500
         }
 
-        if (isGrid) {
-            val minGridHeight = if (staggerIndex % 3 == 0) 120.dp else 94.dp
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = minGridHeight)
-                    .then(clickModifier)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+        when (role) {
+            GridCardRole.LIST_ROW -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(clickModifier)
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AnimatedEntryTitle(
+                        title = entry.title,
+                        japaneseTitle = entry.japaneseTitle,
+                        fontStyle = fontStyle,
+                        targetWeight = targetWeight,
+                        fontSizeSp = 17.5f,
+                        color = titleColor,
+                        maxLines = 2,
+                        label = "entry_title_${entry.id}",
+                        modifier = Modifier.weight(1f)
+                    )
+                    doneIndicator()
+                }
+            }
+            GridCardRole.GRID_HERO_WIDE -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 96.dp)
+                        .then(clickModifier)
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = categoryWatermarkShape(entry.category),
+                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
+                        modifier = Modifier.size(38.dp)
+                    ) {}
+                    AnimatedEntryTitle(
+                        title = entry.title,
+                        japaneseTitle = entry.japaneseTitle,
+                        fontStyle = fontStyle,
+                        targetWeight = targetWeight,
+                        fontSizeSp = 19.5f,
+                        color = titleColor,
+                        maxLines = 2,
+                        label = "entry_title_${entry.id}",
+                        modifier = Modifier.weight(1f)
+                    )
+                    doneIndicator()
+                }
+            }
+            GridCardRole.GRID_TALL_LEAF,
+            GridCardRole.GRID_COMPACT_PILL,
+            GridCardRole.GRID_MEDIUM_SOFT -> {
+                val (minH, titleSizeSp) = when (role) {
+                    GridCardRole.GRID_TALL_LEAF -> 168.dp to 20f
+                    GridCardRole.GRID_MEDIUM_SOFT -> 132.dp to 17.5f
+                    else -> 90.dp to 16f
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = minH)
+                        .then(clickModifier)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (role == GridCardRole.GRID_TALL_LEAF) {
+                            Surface(
+                                shape = categoryWatermarkShape(entry.category),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                modifier = Modifier.size(44.dp)
+                            ) {}
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
+                        }
                         doneIndicator()
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    AnimatedEntryTitle(
+                        title = entry.title,
+                        japaneseTitle = entry.japaneseTitle,
+                        fontStyle = fontStyle,
+                        targetWeight = targetWeight,
+                        fontSizeSp = titleSizeSp,
+                        color = titleColor,
+                        maxLines = 2,
+                        label = "entry_title_${entry.id}"
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                AnimatedEntryTitle(
-                    title = entry.title,
-                    japaneseTitle = entry.japaneseTitle,
-                    fontStyle = fontStyle,
-                    targetWeight = targetWeight,
-                    color = titleColor,
-                    maxLines = 2,
-                    label = "entry_title_${entry.id}"
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(clickModifier)
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AnimatedEntryTitle(
-                    title = entry.title,
-                    japaneseTitle = entry.japaneseTitle,
-                    fontStyle = fontStyle,
-                    targetWeight = targetWeight,
-                    color = titleColor,
-                    maxLines = 2,
-                    label = "entry_title_${entry.id}",
-                    modifier = Modifier.weight(1f)
-                )
-
-                doneIndicator()
             }
         }
     }
@@ -830,6 +938,7 @@ private fun AnimatedEntryTitle(
     japaneseTitle: String,
     fontStyle: AppFontStyle,
     targetWeight: Int,
+    fontSizeSp: Float,
     color: Color,
     maxLines: Int,
     label: String,
@@ -859,6 +968,9 @@ private fun AnimatedEntryTitle(
             fontStyle = activeFont,
             targetWeight = targetWeight,
             label = "${label}_wght"
+        ).copy(
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp + 6f).sp
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -873,7 +985,7 @@ private fun AnimatedEntryTitle(
                     text = japaneseTitle,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = japaneseFontFor(activeFont),
-                        fontSize = 13.5.sp,
+                        fontSize = (fontSizeSp - 4f).coerceAtLeast(12.5f).sp,
                         localeList = JapaneseLocale
                     ),
                     color = color.copy(alpha = 0.72f),
@@ -895,11 +1007,7 @@ private fun EmptyCategoryState(
     onAddClick: () -> Unit,
     bottomClearance: androidx.compose.ui.unit.Dp
 ) {
-    val badgeShape = when (category) {
-        MediaCategory.SERIES -> MaterialShapes.SoftBurst.toShape()
-        MediaCategory.GAME -> MaterialShapes.Clover4Leaf.toShape()
-        else -> MaterialShapes.Sunny.toShape()
-    }
+    val badgeShape = categoryWatermarkShape(category)
     val singular = MediaCategory.singular(category)
     val filterLabel = when {
         statusFilter == StatusFilter.ACTIVE && category == MediaCategory.GAME -> "To Play"

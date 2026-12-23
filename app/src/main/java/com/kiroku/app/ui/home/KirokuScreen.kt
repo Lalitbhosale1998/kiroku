@@ -857,9 +857,9 @@ private fun MediaEntryCard(
                         japaneseTitle = entry.japaneseTitle,
                         fontStyle = fontStyle,
                         targetWeight = targetWeight,
-                        fontSizeSp = 17.5f,
+                        baseFontSizeSp = 17.5f,
                         color = titleColor,
-                        maxLines = 2,
+                        maxLines = 5,
                         label = "entry_title_${entry.id}",
                         modifier = Modifier.weight(1f)
                     )
@@ -867,32 +867,42 @@ private fun MediaEntryCard(
                 }
             }
             GridCardRole.GRID_HERO_WIDE -> {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 96.dp)
                         .then(clickModifier)
-                        .padding(horizontal = 20.dp, vertical = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
                         shape = categoryWatermarkShape(entry.category),
-                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
-                        modifier = Modifier.size(38.dp)
+                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 10.dp)
+                            .size(58.dp)
                     ) {}
-                    AnimatedEntryTitle(
-                        title = entry.title,
-                        japaneseTitle = entry.japaneseTitle,
-                        fontStyle = fontStyle,
-                        targetWeight = targetWeight,
-                        fontSizeSp = 19.5f,
-                        color = titleColor,
-                        maxLines = 2,
-                        label = "entry_title_${entry.id}",
-                        modifier = Modifier.weight(1f)
-                    )
-                    doneIndicator()
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.Center)
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AnimatedEntryTitle(
+                            title = entry.title,
+                            japaneseTitle = entry.japaneseTitle,
+                            fontStyle = fontStyle,
+                            targetWeight = targetWeight,
+                            baseFontSizeSp = 19.5f,
+                            color = titleColor,
+                            maxLines = 5,
+                            label = "entry_title_${entry.id}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        doneIndicator()
+                    }
                 }
             }
             GridCardRole.GRID_TALL_LEAF,
@@ -935,9 +945,9 @@ private fun MediaEntryCard(
                         japaneseTitle = entry.japaneseTitle,
                         fontStyle = fontStyle,
                         targetWeight = targetWeight,
-                        fontSizeSp = titleSizeSp,
+                        baseFontSizeSp = titleSizeSp,
                         color = titleColor,
-                        maxLines = 2,
+                        maxLines = 5,
                         label = "entry_title_${entry.id}"
                     )
                 }
@@ -978,13 +988,20 @@ private fun SeasonPill(
     }
 }
 
+private fun adaptiveTitleSizeSp(baseSp: Float, length: Int): Float = when {
+    length <= 16 -> baseSp
+    length <= 28 -> (baseSp - 1.5f).coerceAtLeast(15f)
+    length <= 44 -> (baseSp - 3.0f).coerceAtLeast(14f)
+    else -> (baseSp - 4.5f).coerceAtLeast(13.5f)
+}
+
 @Composable
 private fun AnimatedEntryTitle(
     title: String,
     japaneseTitle: String,
     fontStyle: AppFontStyle,
     targetWeight: Int,
-    fontSizeSp: Float,
+    baseFontSizeSp: Float,
     color: Color,
     maxLines: Int,
     label: String,
@@ -995,6 +1012,12 @@ private fun AnimatedEntryTitle(
     val fadeOutSpec = motionScheme.fastEffectsSpec<Float>()
     val scaleInSpec = motionScheme.defaultSpatialSpec<Float>()
     val scaleOutSpec = motionScheme.fastSpatialSpec<Float>()
+    val adaptedTitleSp = adaptiveTitleSizeSp(baseFontSizeSp, title.length)
+    val adaptedJpSp = when {
+        japaneseTitle.length <= 12 -> (adaptedTitleSp - 3.5f).coerceAtLeast(12.5f)
+        japaneseTitle.length <= 22 -> (adaptedTitleSp - 4.0f).coerceAtLeast(12f)
+        else -> (adaptedTitleSp - 4.5f).coerceAtLeast(11.5f)
+    }
 
     AnimatedContent(
         targetState = fontStyle,
@@ -1015,10 +1038,10 @@ private fun AnimatedEntryTitle(
             targetWeight = targetWeight,
             label = "${label}_wght"
         ).copy(
-            fontSize = fontSizeSp.sp,
-            lineHeight = (fontSizeSp + 6f).sp
+            fontSize = adaptedTitleSp.sp,
+            lineHeight = (adaptedTitleSp + 5f).sp
         )
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = title,
                 style = style,
@@ -1031,11 +1054,12 @@ private fun AnimatedEntryTitle(
                     text = japaneseTitle,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = japaneseFontFor(activeFont),
-                        fontSize = (fontSizeSp - 4f).coerceAtLeast(12.5f).sp,
+                        fontSize = adaptedJpSp.sp,
+                        lineHeight = (adaptedJpSp + 4.5f).sp,
                         localeList = JapaneseLocale
                     ),
                     color = color.copy(alpha = 0.72f),
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }

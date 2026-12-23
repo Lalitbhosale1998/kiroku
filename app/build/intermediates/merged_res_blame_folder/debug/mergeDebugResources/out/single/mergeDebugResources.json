@@ -1,0 +1,58 @@
+[
+    {
+        "merged": "com.kiroku.app-debug-35:/mipmap-anydpi_ic_launcher.xml.flat",
+        "source": "com.kiroku.app-main-37:/mipmap-anydpi/ic_launcher.xml"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/font_outfit_medium.ttf.flat",
+        "source": "com.kiroku.app-main-37:/font/outfit_medium.ttf"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/font_kiwi_maru_regular.ttf.flat",
+        "source": "com.kiroku.app-main-37:/font/kiwi_maru_regular.ttf"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/drawable_ic_launcher_monochrome.xml.flat",
+        "source": "com.kiroku.app-main-37:/drawable/ic_launcher_monochrome.xml"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/font_outfit_semibold.ttf.flat",
+        "source": "com.kiroku.app-main-37:/font/outfit_semibold.ttf"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "com.kiroku.app-main-37:/drawable/ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/drawable_ic_launcher_background.xml.flat",
+        "source": "com.kiroku.app-main-37:/drawable/ic_launcher_background.xml"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/font_outfit_bold.ttf.flat",
+        "source": "com.kiroku.app-main-37:/font/outfit_bold.ttf"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/font_kiwi_maru_light.ttf.flat",
+        "source": "com.kiroku.app-main-37:/font/kiwi_maru_light.ttf"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/mipmap-anydpi_ic_launcher_round.xml.flat",
+        "source": "com.kiroku.app-main-37:/mipmap-anydpi/ic_launcher_round.xml"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/font_wdxl_lubrifont_jp_n_regular.ttf.flat",
+        "source": "com.kiroku.app-main-37:/font/wdxl_lubrifont_jp_n_regular.ttf"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/font_outfit_regular.ttf.flat",
+        "source": "com.kiroku.app-main-37:/font/outfit_regular.ttf"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/font_outfit_variable.ttf.flat",
+        "source": "com.kiroku.app-main-37:/font/outfit_variable.ttf"
+    },
+    {
+        "merged": "com.kiroku.app-debug-35:/font_kiwi_maru_medium.ttf.flat",
+        "source": "com.kiroku.app-main-37:/font/kiwi_maru_medium.ttf"
+    }
+]

@@ -1,0 +1,8 @@
+com.kiroku.app-pngs-0 D:\Android_Project\Kiroku\app\build\generated\res\pngs\debug
+com.kiroku.app-updated_navigation_xml-1 D:\Android_Project\Kiroku\app\build\generated\updated_navigation_xml\debug
+com.kiroku.app-packageDebugResources-2 D:\Android_Project\Kiroku\app\build\intermediates\incremental\debug\packageDebugResources\merged.dir
+com.kiroku.app-packageDebugResources-3 D:\Android_Project\Kiroku\app\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
+com.kiroku.app-debug-4 D:\Android_Project\Kiroku\app\build\intermediates\merged_res\debug\mergeDebugResources
+com.kiroku.app-debug-5 D:\Android_Project\Kiroku\app\src\debug\res
+com.kiroku.app-main-6 D:\Android_Project\Kiroku\app\src\main\res
+gradleHome-0 C:\Users\lalit\.gradle

@@ -1,0 +1,20 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.kiroku.app-mergeDebugResources-33:/values-v31/values-v31.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\lalit\\.gradle\\caches\\9.6.0\\transforms\\130b881d6f36da049f5becee0dc3d2c4\\transformed\\material3\\res\\values-v31\\values-v31.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endLines": "77",
+                        "endColumns": "12",
+                        "endOffsets": "5312"
+                    }
+                }
+            ]
+        }
+    ]
+}

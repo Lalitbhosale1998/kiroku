@@ -1,0 +1,1190 @@
+package com.kiroku.app.ui.home
+
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextMotion
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kiroku.app.data.AppThemeMode
+import com.kiroku.app.data.MediaCategory
+import com.kiroku.app.data.MediaEntryEntity
+import com.kiroku.app.data.StatusFilter
+import com.kiroku.app.ui.components.DoneShapeBurst
+import com.kiroku.app.ui.components.ExpressiveBackdrop
+import com.kiroku.app.ui.components.rememberPixelHaptics
+import com.kiroku.app.ui.theme.KiwiMaruFontFamily
+import com.kiroku.app.ui.theme.rememberAnimatedOutfitFontFamily
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private data class CategoryPageSnapshot(
+    val category: String,
+    val isGridLayout: Boolean,
+    val totalInCategory: Int,
+    val visibleEntries: List<MediaEntryEntity>,
+    val statusFilter: StatusFilter,
+    val searchQuery: String
+)
+
+@Composable
+fun KirokuRoute(
+    viewModel: KirokuViewModel = viewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val haptics = rememberPixelHaptics()
+
+    LaunchedEffect(uiState.statusNotice) {
+        if (uiState.statusNotice != null) {
+            delay(2200L)
+            viewModel.clearStatusNotice()
+        }
+    }
+
+    PredictiveBackHandler(enabled = uiState.searchOpen) { backEvents ->
+        try {
+            backEvents.collect { }
+            viewModel.closeSearch()
+        } catch (_: CancellationException) {
+            // Cancelled predictive back gesture
+        }
+    }
+
+    KirokuScreen(
+        uiState = uiState,
+        onSelectCategory = { category ->
+            haptics.tap()
+            viewModel.selectCategory(category)
+        },
+        onToggleDone = { entry ->
+            if (entry.isDone) haptics.unmark() else haptics.donePop()
+            viewModel.toggleDone(entry)
+        },
+        onOpenAdd = {
+            haptics.tap()
+            viewModel.openAddSheet()
+        },
+        onOpenEdit = { entry ->
+            haptics.tap()
+            viewModel.openEditSheet(entry)
+        },
+        onDismissEditor = {
+            viewModel.dismissEditorSheet()
+        },
+        onSaveNew = { title, category ->
+            haptics.donePop()
+            viewModel.addEntry(title, category)
+        },
+        onSaveEdit = { entry, title, category ->
+            haptics.donePop()
+            viewModel.saveEdit(entry, title, category)
+        },
+        onDeleteEntry = { entry ->
+            haptics.remove()
+            viewModel.deleteEntry(entry)
+        },
+        onToggleSearch = {
+            haptics.tap()
+            viewModel.toggleSearch()
+        },
+        onSearchQueryChange = viewModel::onSearchQueryChange,
+        onToggleLayout = {
+            haptics.tap()
+            viewModel.toggleLayoutMode()
+        },
+        onCycleFilter = {
+            haptics.tap()
+            viewModel.cycleFilter()
+        },
+        onCycleTheme = {
+            haptics.tap()
+            viewModel.cycleTheme()
+        }
+    )
+}
+
+@Composable
+private fun KirokuScreen(
+    uiState: KirokuUiState,
+    onSelectCategory: (String) -> Unit,
+    onToggleDone: (MediaEntryEntity) -> Unit,
+    onOpenAdd: () -> Unit,
+    onOpenEdit: (MediaEntryEntity) -> Unit,
+    onDismissEditor: () -> Unit,
+    onSaveNew: (String, String) -> Unit,
+    onSaveEdit: (MediaEntryEntity, String, String) -> Unit,
+    onDeleteEntry: (MediaEntryEntity) -> Unit,
+    onToggleSearch: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onToggleLayout: () -> Unit,
+    onCycleFilter: () -> Unit,
+    onCycleTheme: () -> Unit
+) {
+    val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val motionScheme = MaterialTheme.motionScheme
+    val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(uiState.searchOpen) {
+        if (uiState.searchOpen) {
+            delay(90L)
+            searchFocusRequester.requestFocus()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        ExpressiveBackdrop()
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    top = safeInsets.calculateTopPadding(),
+                    start = 20.dp,
+                    end = 20.dp
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TopWavyHeader(
+                progress = uiState.progressFraction,
+                doneCount = uiState.doneCount,
+                totalCount = uiState.totalCount,
+                selectedCategory = uiState.selectedCategory,
+                statusNotice = uiState.statusNotice,
+                onSelectCategory = onSelectCategory
+            )
+
+            AnimatedVisibility(
+                visible = uiState.searchOpen,
+                enter = fadeIn(motionScheme.defaultEffectsSpec()) +
+                    slideInVertically(motionScheme.defaultSpatialSpec()) { -it / 3 },
+                exit = fadeOut(motionScheme.fastEffectsSpec()) +
+                    slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 3 }
+            ) {
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    singleLine = true,
+                    shape = CircleShape,
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                if (uiState.searchQuery.isNotEmpty()) {
+                                    onSearchQueryChange("")
+                                } else {
+                                    onToggleSearch()
+                                }
+                            }
+                        ) {
+                            Icon(imageVector = Icons.Rounded.Close, contentDescription = "Close search")
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedBorderColor = MaterialTheme.colorScheme.tertiary,
+                        unfocusedBorderColor = Color.Transparent
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .focusRequester(searchFocusRequester)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val slideSpec = motionScheme.defaultSpatialSpec<IntOffset>()
+            val fadeInSpec = motionScheme.defaultEffectsSpec<Float>()
+            val fadeOutSpec = motionScheme.fastEffectsSpec<Float>()
+            val scaleSpec = motionScheme.defaultSpatialSpec<Float>()
+
+            AnimatedContent(
+                targetState = CategoryPageSnapshot(
+                    category = uiState.selectedCategory,
+                    isGridLayout = uiState.isGridLayout,
+                    totalInCategory = uiState.totalCount,
+                    visibleEntries = uiState.visibleEntries,
+                    statusFilter = uiState.statusFilter,
+                    searchQuery = uiState.searchQuery
+                ),
+                contentKey = { it.category to it.isGridLayout },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                transitionSpec = {
+                    val categoryChanged = targetState.category != initialState.category
+                    if (categoryChanged) {
+                        val forward = uiState.categoryNavDirection >= 0
+                        val enterSlide = slideInHorizontally(slideSpec) { w ->
+                            if (forward) w / 4 else -w / 4
+                        }
+                        val exitSlide = slideOutHorizontally(slideSpec) { w ->
+                            if (forward) -w / 4 else w / 4
+                        }
+                        (enterSlide +
+                            fadeIn(fadeInSpec) +
+                            scaleIn(initialScale = 0.94f, animationSpec = scaleSpec))
+                            .togetherWith(
+                                exitSlide +
+                                    fadeOut(fadeOutSpec) +
+                                    scaleOut(targetScale = 0.94f, animationSpec = scaleSpec)
+                            )
+                            .using(SizeTransform(clip = false))
+                    } else {
+                        (fadeIn(fadeInSpec) +
+                            scaleIn(initialScale = 0.92f, animationSpec = scaleSpec))
+                            .togetherWith(
+                                fadeOut(fadeOutSpec) +
+                                    scaleOut(targetScale = 0.95f, animationSpec = scaleSpec)
+                            )
+                            .using(SizeTransform(clip = false))
+                    }
+                },
+                label = "category_page_switch"
+            ) { page ->
+                if (page.visibleEntries.isEmpty()) {
+                    EmptyCategoryState(
+                        category = page.category,
+                        hasAnyInCategory = page.totalInCategory > 0,
+                        statusFilter = page.statusFilter,
+                        searchQuery = page.searchQuery,
+                        onAddClick = onOpenAdd,
+                        bottomClearance = safeInsets.calculateBottomPadding() + 96.dp
+                    )
+                } else if (page.isGridLayout) {
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 6.dp,
+                            bottom = safeInsets.calculateBottomPadding() + 104.dp
+                        ),
+                        verticalItemSpacing = 12.dp,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        itemsIndexed(
+                            items = page.visibleEntries,
+                            key = { _, entry -> entry.id }
+                        ) { index, entry ->
+                            MediaEntryCard(
+                                entry = entry,
+                                isGrid = true,
+                                staggerIndex = index,
+                                onToggleDone = { onToggleDone(entry) },
+                                onLongPress = { onOpenEdit(entry) },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 6.dp,
+                            bottom = safeInsets.calculateBottomPadding() + 104.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(
+                            items = page.visibleEntries,
+                            key = { it.id }
+                        ) { entry ->
+                            MediaEntryCard(
+                                entry = entry,
+                                isGrid = false,
+                                staggerIndex = 0,
+                                onToggleDone = { onToggleDone(entry) },
+                                onLongPress = { onOpenEdit(entry) },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        ThumbZoneFloatingDock(
+            isGridLayout = uiState.isGridLayout,
+            statusFilter = uiState.statusFilter,
+            themeMode = uiState.themeMode,
+            searchOpen = uiState.searchOpen,
+            onToggleSearch = onToggleSearch,
+            onToggleLayout = onToggleLayout,
+            onCycleFilter = onCycleFilter,
+            onCycleTheme = onCycleTheme,
+            onOpenAdd = onOpenAdd,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    bottom = safeInsets.calculateBottomPadding() + 16.dp,
+                    start = 20.dp,
+                    end = 20.dp
+                )
+        )
+
+        val editing = uiState.editingEntry
+        if (uiState.addSheetOpen || editing != null) {
+            EntryEditorBottomSheet(
+                editingEntry = editing,
+                defaultCategory = uiState.selectedCategory,
+                onDismiss = onDismissEditor,
+                onAdd = onSaveNew,
+                onSaveEdit = onSaveEdit,
+                onDelete = onDeleteEntry
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopWavyHeader(
+    progress: Float,
+    doneCount: Int,
+    totalCount: Int,
+    selectedCategory: String,
+    statusNotice: String?,
+    onSelectCategory: (String) -> Unit
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "category_progress"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        LinearWavyProgressIndicator(
+            progress = { animatedProgress },
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CategoryButtonGroup(
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory
+            )
+
+            val badgeMotion = MaterialTheme.motionScheme
+            val badgeFadeIn = badgeMotion.defaultEffectsSpec<Float>()
+            val badgeFadeOut = badgeMotion.fastEffectsSpec<Float>()
+            val badgeScaleIn = badgeMotion.defaultSpatialSpec<Float>()
+            val badgeScaleOut = badgeMotion.fastSpatialSpec<Float>()
+
+            AnimatedContent(
+                targetState = statusNotice,
+                transitionSpec = {
+                    (fadeIn(badgeFadeIn) +
+                        scaleIn(initialScale = 0.88f, animationSpec = badgeScaleIn))
+                        .togetherWith(
+                            fadeOut(badgeFadeOut) +
+                                scaleOut(targetScale = 0.88f, animationSpec = badgeScaleOut)
+                        )
+                },
+                label = "header_right_badge"
+            ) { notice ->
+                if (notice != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        val counterStyle = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 14.sp,
+                            fontFeatureSettings = "tnum"
+                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RollingIntegerText(value = doneCount, style = counterStyle)
+                            Text(
+                                text = " / ",
+                                style = counterStyle,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            RollingIntegerText(value = totalCount, style = counterStyle)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryButtonGroup(
+    selectedCategory: String,
+    onSelectCategory: (String) -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MediaCategory.all.forEachIndexed { index, category ->
+            val selected = selectedCategory == category
+            val fontFamily = rememberAnimatedOutfitFontFamily(
+                targetWeight = if (selected) 720 else 450,
+                label = "cat_tab_wght_$category"
+            )
+            val shapes = when (index) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                MediaCategory.all.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
+
+            val icon = when (category) {
+                MediaCategory.SERIES -> Icons.Rounded.Tv
+                MediaCategory.GAME -> Icons.Rounded.SportsEsports
+                else -> Icons.Rounded.AutoAwesome
+            }
+
+            ToggleButton(
+                checked = selected,
+                onCheckedChange = { if (it) onSelectCategory(category) },
+                shapes = shapes,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .height(44.dp)
+                    .semantics { role = Role.RadioButton }
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = MediaCategory.label(category),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 14.sp,
+                        fontFamily = fontFamily,
+                        fontWeight = FontWeight.Normal,
+                        textMotion = TextMotion.Animated
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaEntryCard(
+    entry: MediaEntryEntity,
+    isGrid: Boolean,
+    staggerIndex: Int,
+    onToggleDone: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.965f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "entry_press_scale"
+    )
+    val cornerRadius by animateDpAsState(
+        targetValue = when {
+            isGrid && entry.isDone -> 34.dp
+            isGrid -> 26.dp
+            entry.isDone -> 32.dp
+            else -> 22.dp
+        },
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "entry_corner_morph"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (entry.isDone) {
+            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "entry_bg_color"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (entry.isDone) {
+            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "entry_border_color"
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (entry.isDone) {
+            MaterialTheme.colorScheme.onTertiaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "entry_title_color"
+    )
+
+    var wasDone by remember(entry.id) { mutableStateOf(entry.isDone) }
+    var burstTrigger by remember(entry.id) { mutableIntStateOf(0) }
+    LaunchedEffect(entry.isDone) {
+        if (!wasDone && entry.isDone) {
+            burstTrigger++
+        }
+        wasDone = entry.isDone
+    }
+
+    val iconPop = remember(entry.id) { Animatable(1f) }
+    var iconInitDone by remember(entry.id) { mutableStateOf(false) }
+    LaunchedEffect(entry.isDone) {
+        if (!iconInitDone) {
+            iconInitDone = true
+        } else {
+            iconPop.snapTo(if (entry.isDone) 1.28f else 0.86f)
+            iconPop.animateTo(1f, motionScheme.defaultSpatialSpec())
+        }
+    }
+
+    val doneIndicator: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier.size(34.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            DoneShapeBurst(
+                triggerCount = burstTrigger,
+                modifier = Modifier.requiredSize(72.dp)
+            )
+            ExpressiveIconMorph(
+                targetState = entry.isDone,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = iconPop.value
+                    scaleY = iconPop.value
+                },
+                label = "entry_done_icon_${entry.id}"
+            ) { done ->
+                Icon(
+                    imageVector = if (done) {
+                        Icons.Rounded.CheckCircle
+                    } else {
+                        Icons.Rounded.RadioButtonUnchecked
+                    },
+                    contentDescription = if (done) "Done" else "Not done",
+                    tint = if (done) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    },
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        border = BorderStroke(1.25.dp, borderColor),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+    ) {
+        val clickModifier = Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+            onClick = onToggleDone,
+            onLongClick = onLongPress
+        )
+
+        if (isGrid) {
+            val minGridHeight = if (staggerIndex % 3 == 0) 120.dp else 94.dp
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = minGridHeight)
+                    .then(clickModifier)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                        doneIndicator()
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = titleColor,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(clickModifier)
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                doneIndicator()
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyCategoryState(
+    category: String,
+    hasAnyInCategory: Boolean,
+    statusFilter: StatusFilter,
+    searchQuery: String,
+    onAddClick: () -> Unit,
+    bottomClearance: androidx.compose.ui.unit.Dp
+) {
+    val badgeShape = when (category) {
+        MediaCategory.SERIES -> MaterialShapes.SoftBurst.toShape()
+        MediaCategory.GAME -> MaterialShapes.Clover4Leaf.toShape()
+        else -> MaterialShapes.Sunny.toShape()
+    }
+    val singular = MediaCategory.singular(category)
+    val filterLabel = when {
+        statusFilter == StatusFilter.ACTIVE && category == MediaCategory.GAME -> "To Play"
+        else -> statusFilter.label
+    }
+    val headline = when {
+        searchQuery.isNotBlank() -> "No matches for \"${searchQuery.trim()}\""
+        hasAnyInCategory -> "Nothing under $filterLabel"
+        else -> "No $singular added yet"
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = bottomClearance),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Surface(
+                shape = badgeShape,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.size(92.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "記",
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontFamily = KiwiMaruFontFamily
+                        )
+                    )
+                }
+            }
+
+            Text(
+                text = headline,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+
+            if (!hasAnyInCategory && searchQuery.isBlank()) {
+                FilledTonalButton(
+                    onClick = onAddClick,
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Add $singular",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThumbZoneFloatingDock(
+    isGridLayout: Boolean,
+    statusFilter: StatusFilter,
+    themeMode: AppThemeMode,
+    searchOpen: Boolean,
+    onToggleSearch: () -> Unit,
+    onToggleLayout: () -> Unit,
+    onCycleFilter: () -> Unit,
+    onCycleTheme: () -> Unit,
+    onOpenAdd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val iconScaleIn = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    var previousTheme by remember { mutableStateOf(themeMode) }
+    var themeSpinTarget by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(themeMode) {
+        if (previousTheme != themeMode) {
+            previousTheme = themeMode
+            themeSpinTarget += 180f
+        }
+    }
+    val themeSpin by animateFloatAsState(
+        targetValue = themeSpinTarget,
+        animationSpec = iconScaleIn,
+        label = "kiroku_theme_spin"
+    )
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        HorizontalFloatingToolbar(
+            expanded = true,
+            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+            floatingActionButton = {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(
+                    onClick = onOpenAdd
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add entry"
+                    )
+                }
+            }
+        ) {
+            IconButton(onClick = onToggleSearch) {
+                ExpressiveIconMorph(
+                    targetState = searchOpen,
+                    label = "toolbar_search_morph"
+                ) { open ->
+                    Icon(
+                        imageVector = if (open) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = "Search"
+                    )
+                }
+            }
+
+            IconButton(onClick = onToggleLayout) {
+                ExpressiveIconMorph(
+                    targetState = isGridLayout,
+                    label = "toolbar_layout_morph"
+                ) { grid ->
+                    Icon(
+                        imageVector = if (grid) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                        contentDescription = if (grid) "Switch to list view" else "Switch to grid view"
+                    )
+                }
+            }
+
+            IconButton(onClick = onCycleFilter) {
+                ExpressiveIconMorph(
+                    targetState = statusFilter,
+                    label = "toolbar_filter_morph"
+                ) { filter ->
+                    val filterIcon = when (filter) {
+                        StatusFilter.ALL -> Icons.Rounded.FilterList
+                        StatusFilter.ACTIVE -> Icons.Rounded.RadioButtonUnchecked
+                        StatusFilter.DONE -> Icons.Rounded.CheckCircle
+                    }
+                    Icon(
+                        imageVector = filterIcon,
+                        contentDescription = "Cycle status filter"
+                    )
+                }
+            }
+
+            IconButton(onClick = onCycleTheme) {
+                ExpressiveIconMorph(
+                    targetState = themeMode,
+                    modifier = Modifier.graphicsLayer { rotationZ = themeSpin },
+                    label = "toolbar_theme_morph"
+                ) { mode ->
+                    val themeIcon = when (mode) {
+                        AppThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
+                        AppThemeMode.LIGHT -> Icons.Rounded.LightMode
+                        AppThemeMode.DARK -> Icons.Rounded.DarkMode
+                    }
+                    Icon(
+                        imageVector = themeIcon,
+                        contentDescription = "Cycle theme (Auto / Light / Dark)"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntryEditorBottomSheet(
+    editingEntry: MediaEntryEntity?,
+    defaultCategory: String,
+    onDismiss: () -> Unit,
+    onAdd: (String, String) -> Unit,
+    onSaveEdit: (MediaEntryEntity, String, String) -> Unit,
+    onDelete: (MediaEntryEntity) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isEditing = editingEntry != null
+    var title by remember(editingEntry?.id) {
+        mutableStateOf(editingEntry?.title.orEmpty())
+    }
+    var category by remember(editingEntry?.id, defaultCategory) {
+        mutableStateOf(editingEntry?.category ?: defaultCategory)
+    }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(editingEntry?.id) {
+        delay(100L)
+        focusRequester.requestFocus()
+    }
+
+    val submit: () -> Unit = {
+        if (title.isNotBlank()) {
+            if (editingEntry != null) {
+                onSaveEdit(editingEntry, title, category)
+            } else {
+                onAdd(title, category)
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = if (isEditing) "Edit" else "Add",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            CategoryButtonGroup(
+                selectedCategory = category,
+                onSelectCategory = { category = it }
+            )
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                label = { Text("Name") },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedBorderColor = MaterialTheme.colorScheme.tertiary,
+                    unfocusedBorderColor = Color.Transparent
+                ),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (editingEntry != null) {
+                    FilledTonalIconButton(
+                        onClick = { onDelete(editingEntry) },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        ),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete entry"
+                        )
+                    }
+                }
+
+                FilledTonalButton(
+                    onClick = onDismiss,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                ) {
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+
+                Button(
+                    onClick = submit,
+                    enabled = title.isNotBlank(),
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                ) {
+                    Text(
+                        text = if (isEditing) "Save" else "Add",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RollingIntegerText(
+    value: Int,
+    style: TextStyle,
+    modifier: Modifier = Modifier
+) {
+    val digits = value.toString()
+    val motionScheme = MaterialTheme.motionScheme
+    val widthSpec = motionScheme.defaultSpatialSpec<IntSize>()
+    val slideSpec = motionScheme.defaultSpatialSpec<IntOffset>()
+    val fadeInSpec = motionScheme.defaultEffectsSpec<Float>()
+    val fadeOutSpec = motionScheme.fastEffectsSpec<Float>()
+
+    Row(
+        modifier = modifier.animateContentSize(animationSpec = widthSpec),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        digits.forEachIndexed { index, ch ->
+            val placeFromRight = digits.length - 1 - index
+            key(placeFromRight) {
+                AnimatedContent(
+                    targetState = ch to value,
+                    contentKey = { it.first },
+                    contentAlignment = Alignment.Center,
+                    transitionSpec = {
+                        val increasing = targetState.second >= initialState.second
+                        val enter = slideInVertically(slideSpec) { h ->
+                            if (increasing) h else -h
+                        } + fadeIn(fadeInSpec)
+                        val exit = slideOutVertically(slideSpec) { h ->
+                            if (increasing) -h else h
+                        } + fadeOut(fadeOutSpec)
+                        enter.togetherWith(exit).using(SizeTransform(clip = true))
+                    },
+                    label = "kiroku_digit_$placeFromRight"
+                ) { (digitChar, _) ->
+                    Text(
+                        text = digitChar.toString(),
+                        style = style,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> ExpressiveIconMorph(
+    targetState: T,
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable (T) -> Unit
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val fadeInSpec = motionScheme.defaultEffectsSpec<Float>()
+    val fadeOutSpec = motionScheme.fastEffectsSpec<Float>()
+    val scaleInSpec = motionScheme.defaultSpatialSpec<Float>()
+    val scaleOutSpec = motionScheme.fastSpatialSpec<Float>()
+
+    AnimatedContent(
+        targetState = targetState,
+        contentAlignment = Alignment.Center,
+        transitionSpec = {
+            (fadeIn(fadeInSpec) + scaleIn(initialScale = 0.55f, animationSpec = scaleInSpec))
+                .togetherWith(
+                    fadeOut(fadeOutSpec) + scaleOut(targetScale = 0.55f, animationSpec = scaleOutSpec)
+                )
+                .using(SizeTransform(clip = false))
+        },
+        modifier = modifier,
+        label = label
+    ) { state ->
+        content(state)
+    }
+}

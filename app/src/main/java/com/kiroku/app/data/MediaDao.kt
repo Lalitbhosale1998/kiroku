@@ -16,6 +16,9 @@ interface MediaDao {
     @Query("SELECT * FROM media_entries WHERE category = :category ORDER BY isDone ASC, createdAt DESC")
     fun observeByCategory(category: String): Flow<List<MediaEntryEntity>>
 
+    @Query("SELECT * FROM media_entries")
+    suspend fun getAll(): List<MediaEntryEntity>
+
     @Query("SELECT * FROM media_entries WHERE category = :category")
     suspend fun getByCategory(category: String): List<MediaEntryEntity>
 

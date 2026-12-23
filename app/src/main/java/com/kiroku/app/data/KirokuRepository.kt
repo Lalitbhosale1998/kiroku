@@ -19,17 +19,39 @@ class KirokuRepository(
         return dao.observeByCategory(category)
     }
 
-    suspend fun seedInitialAnimeIfNeeded() = withContext(Dispatchers.IO) {
-        if (preferences.isInitialAnimeSeeded()) return@withContext
+    suspend fun seedInitialLibraryIfNeeded() = withContext(Dispatchers.IO) {
+        seedAssetBundleIfNeeded(
+            assetFileName = "initial_anime.json",
+            defaultCategory = MediaCategory.ANIME,
+            defaultIsDone = true,
+            isAlreadySeeded = preferences::isInitialAnimeSeeded,
+            markSeeded = { preferences.setInitialAnimeSeeded(true) }
+        )
+        seedAssetBundleIfNeeded(
+            assetFileName = "initial_series_games.json",
+            defaultCategory = MediaCategory.GAME,
+            defaultIsDone = false,
+            isAlreadySeeded = preferences::isInitialSeriesGamesSeeded,
+            markSeeded = { preferences.setInitialSeriesGamesSeeded(true) }
+        )
+    }
+
+    private suspend fun seedAssetBundleIfNeeded(
+        assetFileName: String,
+        defaultCategory: String,
+        defaultIsDone: Boolean,
+        isAlreadySeeded: suspend () -> Boolean,
+        markSeeded: suspend () -> Unit
+    ) {
+        if (isAlreadySeeded()) return
 
         val jsonText = runCatching {
-            context.assets.open("initial_anime.json").bufferedReader().use { it.readText() }
-        }.getOrNull() ?: return@withContext
+            context.assets.open(assetFileName).bufferedReader().use { it.readText() }
+        }.getOrNull() ?: return
 
         val array = JSONArray(jsonText)
-        val existing = dao.getByCategory(MediaCategory.ANIME)
-        val existingKeys = existing.map { entry ->
-            entry.title.trim().lowercase() to entry.season
+        val existingKeys = dao.getAll().map { entry ->
+            Triple(entry.category, entry.title.trim().lowercase(), entry.season)
         }.toHashSet()
 
         val baseTimestamp = System.currentTimeMillis() - 10_000L
@@ -38,15 +60,17 @@ class KirokuRepository(
                 val obj = array.getJSONObject(i)
                 val title = obj.optString("title").trim()
                 if (title.isEmpty()) continue
-                val season = if (obj.isNull("season")) null else obj.optInt("season").takeIf { it > 0 }
-                val key = title.lowercase() to season
+                val category = obj.optString("category").takeIf { it in MediaCategory.all } ?: defaultCategory
+                val rawSeason = if (obj.isNull("season")) null else obj.optInt("season").takeIf { it > 0 }
+                val season = if (category == MediaCategory.GAME) null else rawSeason
+                val key = Triple(category, title.lowercase(), season)
                 if (existingKeys.add(key)) {
                     add(
                         MediaEntryEntity(
                             title = title,
                             season = season,
-                            category = MediaCategory.ANIME,
-                            isDone = true,
+                            category = category,
+                            isDone = defaultIsDone,
                             createdAt = baseTimestamp - i
                         )
                     )
@@ -57,7 +81,7 @@ class KirokuRepository(
         if (toInsert.isNotEmpty()) {
             dao.insertAll(toInsert)
         }
-        preferences.setInitialAnimeSeeded(true)
+        markSeeded()
     }
 
     suspend fun addEntry(

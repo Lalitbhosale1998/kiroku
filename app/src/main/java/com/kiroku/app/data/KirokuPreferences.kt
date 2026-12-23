@@ -28,6 +28,7 @@ class KirokuPreferences(private val context: Context) {
         val FONT_STYLE = stringPreferencesKey("font_style")
         val IS_GRID_LAYOUT = booleanPreferencesKey("is_grid_layout")
         val INITIAL_ANIME_SEEDED = booleanPreferencesKey("initial_anime_seeded")
+        val INITIAL_SERIES_GAMES_SEEDED = booleanPreferencesKey("initial_series_games_seeded")
     }
 
     val prefsFlow: Flow<KirokuPrefsSnapshot> = context.kirokuDataStore.data.map { prefs ->
@@ -74,5 +75,13 @@ class KirokuPreferences(private val context: Context) {
 
     suspend fun setInitialAnimeSeeded(seeded: Boolean) {
         context.kirokuDataStore.edit { it[Keys.INITIAL_ANIME_SEEDED] = seeded }
+    }
+
+    suspend fun isInitialSeriesGamesSeeded(): Boolean {
+        return context.kirokuDataStore.data.first()[Keys.INITIAL_SERIES_GAMES_SEEDED] ?: false
+    }
+
+    suspend fun setInitialSeriesGamesSeeded(seeded: Boolean) {
+        context.kirokuDataStore.edit { it[Keys.INITIAL_SERIES_GAMES_SEEDED] = seeded }
     }
 }

@@ -35,7 +35,7 @@ class KirokuViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
-            repository.seedInitialAnimeIfNeeded()
+            repository.seedInitialLibraryIfNeeded()
             initialSeedCompleted = true
         }
         observeState()

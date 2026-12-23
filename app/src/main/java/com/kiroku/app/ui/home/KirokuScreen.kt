@@ -26,6 +26,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,9 +43,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -105,6 +108,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -246,7 +250,19 @@ fun KirokuRoute(
         onCycleTheme = {
             haptics.tap()
             viewModel.cycleTheme()
-        }
+        },
+        onOpenOverview = {
+            haptics.tap()
+            viewModel.openOverviewSheet()
+        },
+        onDismissOverview = {
+            viewModel.dismissOverviewSheet()
+        },
+        onJumpToEntry = { entry ->
+            haptics.tap()
+            viewModel.jumpToEntry(entry)
+        },
+        onConsumeJump = viewModel::consumeJumpEvent
     )
 }
 
@@ -267,16 +283,28 @@ private fun KirokuScreen(
     onToggleLayout: () -> Unit,
     onCycleFilter: () -> Unit,
     onCycleFont: () -> Unit,
-    onCycleTheme: () -> Unit
+    onCycleTheme: () -> Unit,
+    onOpenOverview: () -> Unit,
+    onDismissOverview: () -> Unit,
+    onJumpToEntry: (MediaEntryEntity) -> Unit,
+    onConsumeJump: (Int) -> Unit
 ) {
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
     val motionScheme = MaterialTheme.motionScheme
     val searchFocusRequester = remember { FocusRequester() }
+    var highlightedEntryId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(uiState.searchOpen) {
         if (uiState.searchOpen) {
             delay(90L)
             searchFocusRequester.requestFocus()
+        }
+    }
+
+    LaunchedEffect(highlightedEntryId) {
+        if (highlightedEntryId != null) {
+            delay(1500L)
+            highlightedEntryId = null
         }
     }
 
@@ -300,7 +328,8 @@ private fun KirokuScreen(
                 celebrationCount = uiState.tabCelebrationCount,
                 selectedCategory = uiState.selectedCategory,
                 statusNotice = uiState.statusNotice,
-                onSelectCategory = onSelectCategory
+                onSelectCategory = onSelectCategory,
+                onOpenOverview = onOpenOverview
             )
 
             AnimatedVisibility(
@@ -421,7 +450,17 @@ private fun KirokuScreen(
                         bottomClearance = safeInsets.calculateBottomPadding() + 96.dp
                     )
                 } else if (page.isGridLayout) {
+                    val gridState = rememberLazyStaggeredGridState()
+                    HandleJumpScroll(
+                        jumpEvent = uiState.jumpEvent,
+                        visibleEntries = page.visibleEntries,
+                        onHighlightEntry = { highlightedEntryId = it },
+                        onConsumeJump = onConsumeJump,
+                        scrollToIndex = { gridState.animateScrollToItem(it) }
+                    )
+
                     LazyVerticalStaggeredGrid(
+                        state = gridState,
                         columns = StaggeredGridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
@@ -439,6 +478,7 @@ private fun KirokuScreen(
                                 entry = entry,
                                 fontStyle = uiState.fontStyle,
                                 isGrid = true,
+                                isHighlighted = entry.id == highlightedEntryId,
                                 onToggleDone = { onToggleDone(entry) },
                                 onLongPress = { onOpenEdit(entry) },
                                 modifier = Modifier.animateItem()
@@ -446,7 +486,17 @@ private fun KirokuScreen(
                         }
                     }
                 } else {
+                    val listState = rememberLazyListState()
+                    HandleJumpScroll(
+                        jumpEvent = uiState.jumpEvent,
+                        visibleEntries = page.visibleEntries,
+                        onHighlightEntry = { highlightedEntryId = it },
+                        onConsumeJump = onConsumeJump,
+                        scrollToIndex = { listState.animateScrollToItem(it) }
+                    )
+
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             top = 6.dp,
@@ -462,6 +512,7 @@ private fun KirokuScreen(
                                 entry = entry,
                                 fontStyle = uiState.fontStyle,
                                 isGrid = false,
+                                isHighlighted = entry.id == highlightedEntryId,
                                 onToggleDone = { onToggleDone(entry) },
                                 onLongPress = { onOpenEdit(entry) },
                                 modifier = Modifier.animateItem()
@@ -505,6 +556,32 @@ private fun KirokuScreen(
                 onSaveEdit = onSaveEdit,
                 onDelete = onDeleteEntry
             )
+        } else if (uiState.overviewSheetOpen) {
+            OverviewJumpBottomSheet(
+                uiState = uiState,
+                onSelectCategory = onSelectCategory,
+                onJumpToEntry = onJumpToEntry,
+                onDismiss = onDismissOverview
+            )
+        }
+    }
+}
+
+@Composable
+private fun HandleJumpScroll(
+    jumpEvent: Pair<Int, Long>?,
+    visibleEntries: List<MediaEntryEntity>,
+    onHighlightEntry: (Long) -> Unit,
+    onConsumeJump: (Int) -> Unit,
+    scrollToIndex: suspend (Int) -> Unit
+) {
+    LaunchedEffect(jumpEvent, visibleEntries) {
+        val (seq, targetId) = jumpEvent ?: return@LaunchedEffect
+        val targetIndex = visibleEntries.indexOfFirst { it.id == targetId }
+        if (targetIndex >= 0) {
+            onHighlightEntry(targetId)
+            onConsumeJump(seq)
+            scrollToIndex(targetIndex)
         }
     }
 }
@@ -517,7 +594,8 @@ private fun TopWavyHeader(
     celebrationCount: Int,
     selectedCategory: String,
     statusNotice: String?,
-    onSelectCategory: (String) -> Unit
+    onSelectCategory: (String) -> Unit,
+    onOpenOverview: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
     val isComplete = totalCount > 0 && doneCount == totalCount
@@ -634,6 +712,7 @@ private fun TopWavyHeader(
                         }
                     } else {
                         Surface(
+                            onClick = onOpenOverview,
                             shape = CircleShape,
                             color = counterBg,
                             contentColor = counterFg
@@ -663,6 +742,12 @@ private fun TopWavyHeader(
     }
 }
 
+private fun categoryIcon(category: String): ImageVector = when (category) {
+    MediaCategory.SERIES -> Icons.Rounded.Tv
+    MediaCategory.GAME -> Icons.Rounded.SportsEsports
+    else -> Icons.Rounded.AutoAwesome
+}
+
 @Composable
 private fun CategoryButtonGroup(
     selectedCategory: String,
@@ -684,12 +769,6 @@ private fun CategoryButtonGroup(
                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
             }
 
-            val icon = when (category) {
-                MediaCategory.SERIES -> Icons.Rounded.Tv
-                MediaCategory.GAME -> Icons.Rounded.SportsEsports
-                else -> Icons.Rounded.AutoAwesome
-            }
-
             ToggleButton(
                 checked = selected,
                 onCheckedChange = { if (it) onSelectCategory(category) },
@@ -700,7 +779,7 @@ private fun CategoryButtonGroup(
                     .semantics { role = Role.RadioButton }
             ) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = categoryIcon(category),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
                 )
@@ -733,6 +812,7 @@ private fun MediaEntryCard(
     entry: MediaEntryEntity,
     fontStyle: AppFontStyle,
     isGrid: Boolean,
+    isHighlighted: Boolean = false,
     onToggleDone: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
@@ -746,6 +826,11 @@ private fun MediaEntryCard(
         animationSpec = motionScheme.fastSpatialSpec(),
         label = "entry_press_scale"
     )
+    val highlightScale by animateFloatAsState(
+        targetValue = if (isHighlighted) 1.022f else 1f,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "entry_jump_scale"
+    )
     val cornerRadius by animateDpAsState(
         targetValue = when {
             entry.isDone -> 32.dp
@@ -756,28 +841,33 @@ private fun MediaEntryCard(
         label = "entry_corner_morph"
     )
     val containerColor by animateColorAsState(
-        targetValue = if (entry.isDone) {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+        targetValue = when {
+            isHighlighted -> MaterialTheme.colorScheme.tertiaryContainer
+            entry.isDone -> MaterialTheme.colorScheme.surfaceContainerLow
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "entry_bg_color"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (entry.isDone) {
-            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+        targetValue = when {
+            isHighlighted -> MaterialTheme.colorScheme.tertiary
+            entry.isDone -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
+            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
         },
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "entry_border_color"
     )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isHighlighted) 2.dp else 1.dp,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "entry_border_width"
+    )
     val titleColor by animateColorAsState(
-        targetValue = if (entry.isDone) {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        } else {
-            MaterialTheme.colorScheme.onSurface
+        targetValue = when {
+            isHighlighted -> MaterialTheme.colorScheme.onTertiaryContainer
+            entry.isDone -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurface
         },
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "entry_title_color"
@@ -843,12 +933,12 @@ private fun MediaEntryCard(
     Surface(
         shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(borderWidth, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                scaleX = pressScale * highlightScale
+                scaleY = pressScale * highlightScale
             }
     ) {
         val clickModifier = Modifier.combinedClickable(
@@ -1686,5 +1776,363 @@ private fun <T> ExpressiveIconMorph(
         label = label
     ) { state ->
         content(state)
+    }
+}
+
+@Composable
+private fun OverviewJumpBottomSheet(
+    uiState: KirokuUiState,
+    onSelectCategory: (String) -> Unit,
+    onJumpToEntry: (MediaEntryEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val motionScheme = MaterialTheme.motionScheme
+    val activeCategory = uiState.selectedCategory
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Overview",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ) {
+                    val totalStyle = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontFeatureSettings = "tnum"
+                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RollingIntegerText(value = uiState.overallDoneCount, style = totalStyle)
+                        Text(
+                            text = " / ",
+                            style = totalStyle,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        RollingIntegerText(value = uiState.overallTotalCount, style = totalStyle)
+                    }
+                }
+            }
+
+            OverviewCategoryRibbon(
+                uiState = uiState,
+                onSelectCategory = onSelectCategory
+            )
+
+            AnimatedContent(
+                targetState = activeCategory,
+                transitionSpec = {
+                    (fadeIn(motionScheme.defaultEffectsSpec()) +
+                        scaleIn(initialScale = 0.96f, animationSpec = motionScheme.defaultSpatialSpec()))
+                        .togetherWith(
+                            fadeOut(motionScheme.fastEffectsSpec()) +
+                                scaleOut(targetScale = 0.96f, animationSpec = motionScheme.fastSpatialSpec())
+                        )
+                        .using(SizeTransform(clip = false))
+                },
+                label = "overview_az_category"
+            ) { category ->
+                val categoryEntries = remember(uiState.allEntries, category) {
+                    uiState.allEntries.filter { it.category == category }
+                }
+                val filteredEntries = remember(categoryEntries, uiState.statusFilter) {
+                    categoryEntries.filter { it.matchesStatusFilter(uiState.statusFilter) }
+                }
+                val jumpSource = filteredEntries.ifEmpty { categoryEntries }
+                val firstMatchByBucket = remember(jumpSource) {
+                    buildMap {
+                        for (entry in jumpSource) {
+                            putIfAbsent(titleJumpBucket(entry.title), entry)
+                        }
+                    }
+                }
+                val hasPendingByBucket = remember(jumpSource) {
+                    buildSet {
+                        for (entry in jumpSource) {
+                            if (!entry.isDone) add(titleJumpBucket(entry.title))
+                        }
+                    }
+                }
+                val scopeLabel = when {
+                    filteredEntries.isEmpty() && categoryEntries.isNotEmpty() ->
+                        "All · ${categoryEntries.size}"
+                    uiState.statusFilter == StatusFilter.ACTIVE ->
+                        "${if (category == MediaCategory.GAME) "To Play" else "To Watch"} · ${jumpSource.size}"
+                    uiState.statusFilter == StatusFilter.DONE ->
+                        "Done · ${jumpSource.size}"
+                    else -> "${jumpSource.size} ${MediaCategory.label(category).lowercase()}"
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Jump A–Z",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ) {
+                            Text(
+                                text = scopeLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    if (jumpSource.isEmpty()) {
+                        Text(
+                            text = "No ${MediaCategory.singular(category)} added yet",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 18.dp)
+                        )
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            JUMP_INDEX_BUCKETS.forEach { bucket ->
+                                val targetEntry = firstMatchByBucket[bucket]
+                                JumpIndexPill(
+                                    label = bucket,
+                                    enabled = targetEntry != null,
+                                    hasPending = bucket in hasPendingByBucket,
+                                    onClick = {
+                                        if (targetEntry != null) {
+                                            onJumpToEntry(targetEntry)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewCategoryRibbon(
+    uiState: KirokuUiState,
+    onSelectCategory: (String) -> Unit
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MediaCategory.all.forEach { category ->
+            val selected = uiState.selectedCategory == category
+            val (done, total) = uiState.categoryProgress(category)
+            val isComplete = total > 0 && done == total
+            val progress = if (total == 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
+
+            val cardWeight by animateFloatAsState(
+                targetValue = if (selected) 1.44f else 1f,
+                animationSpec = motionScheme.defaultSpatialSpec(),
+                label = "overview_cat_weight_$category"
+            )
+            val corner by animateDpAsState(
+                targetValue = if (selected) 28.dp else 20.dp,
+                animationSpec = motionScheme.defaultSpatialSpec(),
+                label = "overview_cat_corner_$category"
+            )
+            val containerColor by animateColorAsState(
+                targetValue = when {
+                    selected && isComplete -> MaterialTheme.colorScheme.tertiaryContainer
+                    selected -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                animationSpec = motionScheme.defaultEffectsSpec(),
+                label = "overview_cat_bg_$category"
+            )
+            val contentColor by animateColorAsState(
+                targetValue = when {
+                    selected && isComplete -> MaterialTheme.colorScheme.onTertiaryContainer
+                    selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+                animationSpec = motionScheme.defaultEffectsSpec(),
+                label = "overview_cat_fg_$category"
+            )
+            val titleFont = rememberAnimatedOutfitFontFamily(
+                targetWeight = if (selected) 720 else 520,
+                label = "overview_cat_wght_$category"
+            )
+
+            Surface(
+                onClick = { onSelectCategory(category) },
+                shape = RoundedCornerShape(corner),
+                color = containerColor,
+                contentColor = contentColor,
+                modifier = Modifier.weight(cardWeight)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = categoryIcon(category),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        if (isComplete) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Complete",
+                                modifier = Modifier.size(15.dp)
+                            )
+                        } else if (selected && total > 0) {
+                            Text(
+                                text = "${(progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = MediaCategory.label(category),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 14.sp,
+                            fontFamily = titleFont,
+                            fontWeight = FontWeight.Normal,
+                            textMotion = TextMotion.Animated
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+
+                    Text(
+                        text = "$done / $total",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = contentColor.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+
+                    AnimatedVisibility(visible = selected) {
+                        LinearWavyProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            color = contentColor,
+                            trackColor = contentColor.copy(alpha = 0.18f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JumpIndexPill(
+    label: String,
+    enabled: Boolean,
+    hasPending: Boolean,
+    onClick: () -> Unit
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.88f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "jump_pill_scale_$label"
+    )
+
+    val containerColor = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.32f)
+        hasPending -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val contentColor = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+        hasPending -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier
+            .size(width = 40.dp, height = 38.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
+                    fontFeatureSettings = "tnum"
+                ),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }

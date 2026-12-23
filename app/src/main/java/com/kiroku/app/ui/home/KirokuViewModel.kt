@@ -33,6 +33,8 @@ class KirokuViewModel(application: Application) : AndroidViewModel(application) 
     @Volatile
     private var initialSeedCompleted = false
 
+    private var nextJumpSeq = 0
+
     init {
         viewModelScope.launch {
             repository.seedInitialLibraryIfNeeded()
@@ -113,6 +115,49 @@ class KirokuViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openEditSheet(entry: MediaEntryEntity) {
         _uiState.update { it.copy(editingEntry = entry, addSheetOpen = false) }
+    }
+
+    fun openOverviewSheet() {
+        _uiState.update { it.copy(overviewSheetOpen = true) }
+    }
+
+    fun dismissOverviewSheet() {
+        _uiState.update { it.copy(overviewSheetOpen = false) }
+    }
+
+    fun jumpToEntry(entry: MediaEntryEntity) {
+        val current = _uiState.value
+        val needsFilterReset = !entry.matchesStatusFilter(current.statusFilter)
+        val seq = ++nextJumpSeq
+
+        _uiState.update { state ->
+            state.copy(
+                overviewSheetOpen = false,
+                searchOpen = false,
+                searchQuery = "",
+                statusFilter = if (needsFilterReset) StatusFilter.ALL else state.statusFilter,
+                jumpEvent = seq to entry.id
+            )
+        }
+
+        viewModelScope.launch {
+            if (needsFilterReset) {
+                preferences.setStatusFilter(StatusFilter.ALL)
+            }
+            if (entry.category != current.selectedCategory) {
+                preferences.setSelectedCategory(entry.category)
+            }
+        }
+    }
+
+    fun consumeJumpEvent(seq: Int) {
+        _uiState.update { state ->
+            if (state.jumpEvent?.first == seq) {
+                state.copy(jumpEvent = null)
+            } else {
+                state
+            }
+        }
     }
 
     fun addEntry(

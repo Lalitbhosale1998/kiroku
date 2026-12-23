@@ -9,10 +9,14 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -21,6 +25,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -32,10 +38,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
@@ -95,20 +103,30 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -121,9 +139,13 @@ import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kiroku.app.data.AppFontStyle
@@ -293,6 +315,37 @@ private fun KirokuScreen(
     val motionScheme = MaterialTheme.motionScheme
     val searchFocusRequester = remember { FocusRequester() }
     var highlightedEntryId by remember { mutableStateOf<Long?>(null) }
+    var dockExpanded by remember { mutableStateOf(true) }
+    var headerCompact by remember { mutableStateOf(false) }
+
+    val anySheetOpen = uiState.addSheetOpen || uiState.editingEntry != null || uiState.overviewSheetOpen
+    val sheetDepthScale by animateFloatAsState(
+        targetValue = if (anySheetOpen) 0.94f else 1f,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "sheet_depth_scale"
+    )
+    val sheetDepthCorner by animateDpAsState(
+        targetValue = if (anySheetOpen) 28.dp else 0.dp,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "sheet_depth_corner"
+    )
+    val sheetDepthAlpha by animateFloatAsState(
+        targetValue = if (anySheetOpen) 0.85f else 1f,
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "sheet_depth_alpha"
+    )
+
+    LaunchedEffect(uiState.selectedCategory, uiState.isGridLayout) {
+        dockExpanded = true
+        headerCompact = false
+    }
+
+    LaunchedEffect(uiState.searchOpen, uiState.visibleEntries.isEmpty()) {
+        if (uiState.searchOpen || uiState.visibleEntries.isEmpty()) {
+            dockExpanded = true
+            headerCompact = false
+        }
+    }
 
     LaunchedEffect(uiState.searchOpen) {
         if (uiState.searchOpen) {
@@ -311,238 +364,199 @@ private fun KirokuScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         ExpressiveBackdrop()
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(
-                    top = safeInsets.calculateTopPadding(),
-                    start = 20.dp,
-                    end = 20.dp
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .graphicsLayer {
+                    scaleX = sheetDepthScale
+                    scaleY = sheetDepthScale
+                    alpha = sheetDepthAlpha
+                    if (sheetDepthCorner > 0.dp) {
+                        shape = RoundedCornerShape(sheetDepthCorner)
+                        clip = true
+                    }
+                }
         ) {
-            TopWavyHeader(
-                progress = uiState.progressFraction,
-                doneCount = uiState.doneCount,
-                totalCount = uiState.totalCount,
-                celebrationCount = uiState.tabCelebrationCount,
-                selectedCategory = uiState.selectedCategory,
-                statusNotice = uiState.statusNotice,
-                onSelectCategory = onSelectCategory,
-                onOpenOverview = onOpenOverview
-            )
-
-            AnimatedVisibility(
-                visible = uiState.searchOpen,
-                enter = fadeIn(motionScheme.defaultEffectsSpec()) +
-                    slideInVertically(motionScheme.defaultSpatialSpec()) { -it / 3 },
-                exit = fadeOut(motionScheme.fastEffectsSpec()) +
-                    slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 3 }
-            ) {
-                OutlinedTextField(
-                    value = uiState.searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    singleLine = true,
-                    shape = CircleShape,
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                    },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = {
-                                if (uiState.searchQuery.isNotEmpty()) {
-                                    onSearchQueryChange("")
-                                } else {
-                                    onToggleSearch()
-                                }
-                            }
-                        ) {
-                            Icon(imageVector = Icons.Rounded.Close, contentDescription = "Close search")
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        focusedBorderColor = MaterialTheme.colorScheme.tertiary,
-                        unfocusedBorderColor = Color.Transparent
-                    ),
-                    textStyle = rememberEntryTitleTextStyle(
-                        title = uiState.searchQuery,
-                        fontStyle = uiState.fontStyle,
-                        targetWeight = 520,
-                        label = "search_title_wght"
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp)
-                        .graphicsLayer {
-                            val p = searchBackProgress.coerceIn(0f, 1f)
-                            val scale = lerp(1f, 0.88f, p)
-                            scaleX = scale
-                            scaleY = scale
-                            translationY = -p * 18.dp.toPx()
-                            alpha = lerp(1f, 0.35f, p)
-                        }
-                        .focusRequester(searchFocusRequester)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val slideSpec = motionScheme.defaultSpatialSpec<IntOffset>()
-            val fadeInSpec = motionScheme.defaultEffectsSpec<Float>()
-            val fadeOutSpec = motionScheme.fastEffectsSpec<Float>()
-            val scaleSpec = motionScheme.defaultSpatialSpec<Float>()
-
-            AnimatedContent(
-                targetState = CategoryPageSnapshot(
-                    category = uiState.selectedCategory,
-                    isGridLayout = uiState.isGridLayout,
-                    totalInCategory = uiState.totalCount,
-                    visibleEntries = uiState.visibleEntries,
-                    statusFilter = uiState.statusFilter,
-                    searchQuery = uiState.searchQuery
-                ),
-                contentKey = { it.category to it.isGridLayout },
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                transitionSpec = {
-                    val categoryChanged = targetState.category != initialState.category
-                    if (categoryChanged) {
-                        val forward = uiState.categoryNavDirection >= 0
-                        val enterSlide = slideInHorizontally(slideSpec) { w ->
-                            if (forward) w / 4 else -w / 4
-                        }
-                        val exitSlide = slideOutHorizontally(slideSpec) { w ->
-                            if (forward) -w / 4 else w / 4
-                        }
-                        (enterSlide +
-                            fadeIn(fadeInSpec) +
-                            scaleIn(initialScale = 0.94f, animationSpec = scaleSpec))
-                            .togetherWith(
-                                exitSlide +
+                    .fillMaxSize()
+                    .padding(top = safeInsets.calculateTopPadding()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                TopWavyHeader(
+                    progress = uiState.progressFraction,
+                    doneCount = uiState.doneCount,
+                    totalCount = uiState.totalCount,
+                    celebrationCount = uiState.tabCelebrationCount,
+                    selectedCategory = uiState.selectedCategory,
+                    statusNotice = uiState.statusNotice,
+                    isCompact = headerCompact,
+                    onSelectCategory = onSelectCategory,
+                    onExpandHeader = { headerCompact = false },
+                    onOpenOverview = onOpenOverview,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+
+                AnimatedVisibility(
+                    visible = uiState.searchOpen,
+                    enter = fadeIn(motionScheme.defaultEffectsSpec()) +
+                        slideInVertically(motionScheme.defaultSpatialSpec()) { -it / 3 },
+                    exit = fadeOut(motionScheme.fastEffectsSpec()) +
+                        slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 3 }
+                ) {
+                    OutlinedTextField(
+                        value = uiState.searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        shape = CircleShape,
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (uiState.searchQuery.isNotEmpty()) {
+                                        onSearchQueryChange("")
+                                    } else {
+                                        onToggleSearch()
+                                    }
+                                }
+                            ) {
+                                Icon(imageVector = Icons.Rounded.Close, contentDescription = "Close search")
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedBorderColor = MaterialTheme.colorScheme.tertiary,
+                            unfocusedBorderColor = Color.Transparent
+                        ),
+                        textStyle = rememberEntryTitleTextStyle(
+                            title = uiState.searchQuery,
+                            fontStyle = uiState.fontStyle,
+                            targetWeight = 520,
+                            label = "search_title_wght"
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 12.dp)
+                            .graphicsLayer {
+                                val p = searchBackProgress.coerceIn(0f, 1f)
+                                val scale = lerp(1f, 0.88f, p)
+                                scaleX = scale
+                                scaleY = scale
+                                translationY = -p * 18.dp.toPx()
+                                alpha = lerp(1f, 0.35f, p)
+                            }
+                            .focusRequester(searchFocusRequester)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val slideSpec = motionScheme.defaultSpatialSpec<IntOffset>()
+                val fadeInSpec = motionScheme.defaultEffectsSpec<Float>()
+                val fadeOutSpec = motionScheme.fastEffectsSpec<Float>()
+                val scaleSpec = motionScheme.defaultSpatialSpec<Float>()
+
+                AnimatedContent(
+                    targetState = CategoryPageSnapshot(
+                        category = uiState.selectedCategory,
+                        isGridLayout = uiState.isGridLayout,
+                        totalInCategory = uiState.totalCount,
+                        visibleEntries = uiState.visibleEntries,
+                        statusFilter = uiState.statusFilter,
+                        searchQuery = uiState.searchQuery
+                    ),
+                    contentKey = { it.category to it.isGridLayout },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    transitionSpec = {
+                        val categoryChanged = targetState.category != initialState.category
+                        if (categoryChanged) {
+                            val forward = uiState.categoryNavDirection >= 0
+                            val enterSlide = slideInHorizontally(slideSpec) { w ->
+                                if (forward) w / 4 else -w / 4
+                            }
+                            val exitSlide = slideOutHorizontally(slideSpec) { w ->
+                                if (forward) -w / 4 else w / 4
+                            }
+                            (enterSlide +
+                                fadeIn(fadeInSpec) +
+                                scaleIn(initialScale = 0.94f, animationSpec = scaleSpec))
+                                .togetherWith(
+                                    exitSlide +
+                                        fadeOut(fadeOutSpec) +
+                                        scaleOut(targetScale = 0.94f, animationSpec = scaleSpec)
+                                )
+                                .using(SizeTransform(clip = false))
+                        } else {
+                            (fadeIn(fadeInSpec) +
+                                scaleIn(initialScale = 0.92f, animationSpec = scaleSpec))
+                                .togetherWith(
                                     fadeOut(fadeOutSpec) +
-                                    scaleOut(targetScale = 0.94f, animationSpec = scaleSpec)
-                            )
-                            .using(SizeTransform(clip = false))
+                                        scaleOut(targetScale = 0.95f, animationSpec = scaleSpec)
+                                )
+                                .using(SizeTransform(clip = false))
+                        }
+                    },
+                    label = "category_page_switch"
+                ) { page ->
+                    if (page.visibleEntries.isEmpty()) {
+                        EmptyCategoryState(
+                            category = page.category,
+                            fontStyle = uiState.fontStyle,
+                            hasAnyInCategory = page.totalInCategory > 0,
+                            statusFilter = page.statusFilter,
+                            searchQuery = page.searchQuery,
+                            onAddClick = onOpenAdd,
+                            bottomClearance = safeInsets.calculateBottomPadding() + 96.dp,
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                        )
                     } else {
-                        (fadeIn(fadeInSpec) +
-                            scaleIn(initialScale = 0.92f, animationSpec = scaleSpec))
-                            .togetherWith(
-                                fadeOut(fadeOutSpec) +
-                                    scaleOut(targetScale = 0.95f, animationSpec = scaleSpec)
-                            )
-                            .using(SizeTransform(clip = false))
-                    }
-                },
-                label = "category_page_switch"
-            ) { page ->
-                if (page.visibleEntries.isEmpty()) {
-                    EmptyCategoryState(
-                        category = page.category,
-                        fontStyle = uiState.fontStyle,
-                        hasAnyInCategory = page.totalInCategory > 0,
-                        statusFilter = page.statusFilter,
-                        searchQuery = page.searchQuery,
-                        onAddClick = onOpenAdd,
-                        bottomClearance = safeInsets.calculateBottomPadding() + 96.dp
-                    )
-                } else if (page.isGridLayout) {
-                    val gridState = rememberLazyStaggeredGridState()
-                    HandleJumpScroll(
-                        jumpEvent = uiState.jumpEvent,
-                        visibleEntries = page.visibleEntries,
-                        onHighlightEntry = { highlightedEntryId = it },
-                        onConsumeJump = onConsumeJump,
-                        scrollToIndex = { gridState.animateScrollToItem(it) }
-                    )
-
-                    LazyVerticalStaggeredGrid(
-                        state = gridState,
-                        columns = StaggeredGridCells.Fixed(2),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            top = 6.dp,
-                            bottom = safeInsets.calculateBottomPadding() + 104.dp
-                        ),
-                        verticalItemSpacing = 12.dp,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        staggeredItems(
-                            items = page.visibleEntries,
-                            key = { it.id }
-                        ) { entry ->
-                            MediaEntryCard(
-                                entry = entry,
-                                fontStyle = uiState.fontStyle,
-                                isGrid = true,
-                                isHighlighted = entry.id == highlightedEntryId,
-                                onToggleDone = { onToggleDone(entry) },
-                                onLongPress = { onOpenEdit(entry) },
-                                modifier = Modifier.animateItem()
-                            )
-                        }
-                    }
-                } else {
-                    val listState = rememberLazyListState()
-                    HandleJumpScroll(
-                        jumpEvent = uiState.jumpEvent,
-                        visibleEntries = page.visibleEntries,
-                        onHighlightEntry = { highlightedEntryId = it },
-                        onConsumeJump = onConsumeJump,
-                        scrollToIndex = { listState.animateScrollToItem(it) }
-                    )
-
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            top = 6.dp,
-                            bottom = safeInsets.calculateBottomPadding() + 104.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(
-                            items = page.visibleEntries,
-                            key = { it.id }
-                        ) { entry ->
-                            MediaEntryCard(
-                                entry = entry,
-                                fontStyle = uiState.fontStyle,
-                                isGrid = false,
-                                isHighlighted = entry.id == highlightedEntryId,
-                                onToggleDone = { onToggleDone(entry) },
-                                onLongPress = { onOpenEdit(entry) },
-                                modifier = Modifier.animateItem()
-                            )
-                        }
+                        ScrollableCategoryPage(
+                            page = page,
+                            fontStyle = uiState.fontStyle,
+                            searchOpen = uiState.searchOpen,
+                            highlightedEntryId = highlightedEntryId,
+                            jumpEvent = uiState.jumpEvent,
+                            bottomContentPadding = safeInsets.calculateBottomPadding() + 104.dp,
+                            onHighlightEntry = { highlightedEntryId = it },
+                            onConsumeJump = onConsumeJump,
+                            onDockExpandedChange = { expanded -> dockExpanded = expanded },
+                            onHeaderCompactChange = { compact -> headerCompact = compact },
+                            onToggleDone = onToggleDone,
+                            onOpenEdit = onOpenEdit
+                        )
                     }
                 }
             }
-        }
 
-        ThumbZoneFloatingDock(
-            isGridLayout = uiState.isGridLayout,
-            statusFilter = uiState.statusFilter,
-            fontStyle = uiState.fontStyle,
-            themeMode = uiState.themeMode,
-            searchOpen = uiState.searchOpen,
-            onToggleSearch = onToggleSearch,
-            onToggleLayout = onToggleLayout,
-            onCycleFilter = onCycleFilter,
-            onCycleFont = onCycleFont,
-            onCycleTheme = onCycleTheme,
-            onOpenAdd = onOpenAdd,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(
-                    bottom = safeInsets.calculateBottomPadding() + 16.dp,
-                    start = 20.dp,
-                    end = 20.dp
-                )
-        )
+            ThumbZoneFloatingDock(
+                expanded = dockExpanded || uiState.searchOpen,
+                isGridLayout = uiState.isGridLayout,
+                statusFilter = uiState.statusFilter,
+                fontStyle = uiState.fontStyle,
+                themeMode = uiState.themeMode,
+                searchOpen = uiState.searchOpen,
+                onToggleSearch = onToggleSearch,
+                onToggleLayout = onToggleLayout,
+                onCycleFilter = onCycleFilter,
+                onCycleFont = onCycleFont,
+                onCycleTheme = onCycleTheme,
+                onOpenAdd = onOpenAdd,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        bottom = safeInsets.calculateBottomPadding() + 16.dp,
+                        start = 20.dp,
+                        end = 20.dp
+                    )
+            )
+        }
 
         val editing = uiState.editingEntry
         if (uiState.addSheetOpen || editing != null) {
@@ -564,6 +578,511 @@ private fun KirokuScreen(
                 onDismiss = onDismissOverview
             )
         }
+    }
+}
+
+@Composable
+private fun ScrollableCategoryPage(
+    page: CategoryPageSnapshot,
+    fontStyle: AppFontStyle,
+    searchOpen: Boolean,
+    highlightedEntryId: Long?,
+    jumpEvent: Pair<Int, Long>?,
+    bottomContentPadding: androidx.compose.ui.unit.Dp,
+    onHighlightEntry: (Long) -> Unit,
+    onConsumeJump: (Int) -> Unit,
+    onDockExpandedChange: (Boolean) -> Unit,
+    onHeaderCompactChange: (Boolean) -> Unit,
+    onToggleDone: (MediaEntryEntity) -> Unit,
+    onOpenEdit: (MediaEntryEntity) -> Unit
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val haptics = rememberPixelHaptics()
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val bottomDockZonePx = remember(density) { with(density) { 92.dp.toPx() } }
+
+    val gridState = rememberLazyStaggeredGridState()
+    val listState = rememberLazyListState()
+
+    val firstVisibleIndex = if (page.isGridLayout) {
+        gridState.firstVisibleItemIndex
+    } else {
+        listState.firstVisibleItemIndex
+    }
+    val canScrollForward = if (page.isGridLayout) {
+        gridState.canScrollForward
+    } else {
+        listState.canScrollForward
+    }
+    val canScrollBackward = if (page.isGridLayout) {
+        gridState.canScrollBackward
+    } else {
+        listState.canScrollBackward
+    }
+    val isScrollInProgress = if (page.isGridLayout) {
+        gridState.isScrollInProgress
+    } else {
+        listState.isScrollInProgress
+    }
+
+    HandleJumpScroll(
+        jumpEvent = jumpEvent,
+        visibleEntries = page.visibleEntries,
+        onHighlightEntry = onHighlightEntry,
+        onConsumeJump = onConsumeJump,
+        scrollToIndex = { idx ->
+            if (page.isGridLayout) {
+                gridState.animateScrollToItem(idx)
+            } else {
+                listState.animateScrollToItem(idx)
+            }
+        }
+    )
+
+    val overscrollPullPx = remember(page.category, page.isGridLayout) { Animatable(0f) }
+    val scrollReturnSpec = motionScheme.defaultSpatialSpec<Float>()
+
+    LaunchedEffect(firstVisibleIndex, canScrollBackward) {
+        if (firstVisibleIndex == 0 && !canScrollBackward) {
+            onDockExpandedChange(true)
+            onHeaderCompactChange(false)
+        }
+    }
+
+    val liveFirstVisible by rememberUpdatedState(firstVisibleIndex)
+    val liveCanScrollBackward by rememberUpdatedState(canScrollBackward)
+    val liveCanScrollAny by rememberUpdatedState(canScrollForward || canScrollBackward)
+    val liveSearchOpen by rememberUpdatedState(searchOpen)
+
+    val scrollConnection = remember(page.category, page.isGridLayout) {
+        var downAccum = 0f
+        var upAccum = 0f
+        var crestHapticFired = false
+
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    val pull = overscrollPullPx.value
+                    if ((pull > 0f && available.y < 0f) || (pull < 0f && available.y > 0f)) {
+                        val drained = if (pull > 0f) {
+                            (pull + available.y * 0.6f).coerceAtLeast(0f)
+                        } else {
+                            (pull + available.y * 0.6f).coerceAtMost(0f)
+                        }
+                        scope.launch { overscrollPullPx.snapTo(drained) }
+                    }
+
+                    if (liveCanScrollAny) {
+                        if (available.y < -1.5f) {
+                            downAccum += -available.y
+                            upAccum = 0f
+                            if (downAccum > 32f && liveCanScrollBackward) {
+                                onDockExpandedChange(false)
+                            }
+                            if (downAccum > 48f && !liveSearchOpen && liveFirstVisible >= 3) {
+                                onHeaderCompactChange(true)
+                            }
+                        } else if (available.y > 1.5f) {
+                            upAccum += available.y
+                            downAccum = 0f
+                            if (upAccum > 20f) {
+                                onDockExpandedChange(true)
+                            }
+                            if (upAccum > 44f || liveFirstVisible <= 1) {
+                                onHeaderCompactChange(false)
+                            }
+                        }
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && abs(available.y) > 0.5f) {
+                    val nextPull = (overscrollPullPx.value + available.y * 0.42f)
+                        .coerceIn(-160f, 160f)
+                    if (!crestHapticFired && abs(nextPull) >= 92f) {
+                        crestHapticFired = true
+                        haptics.tap()
+                    }
+                    scope.launch { overscrollPullPx.snapTo(nextPull) }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                crestHapticFired = false
+                if (overscrollPullPx.value != 0f) {
+                    scope.launch { overscrollPullPx.animateTo(0f, scrollReturnSpec) }
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                crestHapticFired = false
+                if (overscrollPullPx.value != 0f) {
+                    scope.launch { overscrollPullPx.animateTo(0f, scrollReturnSpec) }
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val isOverscrollActive by remember(page.category, page.isGridLayout) {
+        derivedStateOf { abs(overscrollPullPx.value) > 4f }
+    }
+    val isTopOverscroll by remember(page.category, page.isGridLayout) {
+        derivedStateOf { overscrollPullPx.value >= 0f }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollConnection)
+    ) {
+        if (page.isGridLayout) {
+            LazyVerticalStaggeredGrid(
+                state = gridState,
+                columns = StaggeredGridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 6.dp,
+                    bottom = bottomContentPadding
+                ),
+                verticalItemSpacing = 12.dp,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                staggeredItems(
+                    items = page.visibleEntries,
+                    key = { it.id }
+                ) { entry ->
+                    MediaEntryCard(
+                        entry = entry,
+                        fontStyle = fontStyle,
+                        isGrid = true,
+                        isHighlighted = entry.id == highlightedEntryId,
+                        edgeScaleProvider = {
+                            val info = gridState.layoutInfo
+                            val item = info.visibleItemsInfo.firstOrNull { it.key == entry.id }
+                            if (item == null) {
+                                1f
+                            } else {
+                                calculateViewportEdgeScale(
+                                    itemTop = item.offset.y.toFloat(),
+                                    itemHeight = item.size.height.toFloat(),
+                                    viewportStart = info.viewportStartOffset.toFloat(),
+                                    viewportEnd = info.viewportEndOffset.toFloat(),
+                                    bottomDockZonePx = bottomDockZonePx
+                                )
+                            }
+                        },
+                        onToggleDone = { onToggleDone(entry) },
+                        onLongPress = { onOpenEdit(entry) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 6.dp,
+                    bottom = bottomContentPadding
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(
+                    items = page.visibleEntries,
+                    key = { it.id }
+                ) { entry ->
+                    MediaEntryCard(
+                        entry = entry,
+                        fontStyle = fontStyle,
+                        isGrid = false,
+                        isHighlighted = entry.id == highlightedEntryId,
+                        edgeScaleProvider = {
+                            val info = listState.layoutInfo
+                            val item = info.visibleItemsInfo.firstOrNull { it.key == entry.id }
+                            if (item == null) {
+                                1f
+                            } else {
+                                calculateViewportEdgeScale(
+                                    itemTop = item.offset.toFloat(),
+                                    itemHeight = item.size.toFloat(),
+                                    viewportStart = info.viewportStartOffset.toFloat(),
+                                    viewportEnd = info.viewportEndOffset.toFloat(),
+                                    bottomDockZonePx = bottomDockZonePx
+                                )
+                            }
+                        },
+                        onToggleDone = { onToggleDone(entry) },
+                        onLongPress = { onOpenEdit(entry) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+        }
+
+        if (isOverscrollActive) {
+            OverscrollCrestBadge(
+                category = page.category,
+                pullPxProvider = { overscrollPullPx.value },
+                fontStyle = fontStyle,
+                modifier = Modifier
+                    .align(if (isTopOverscroll) Alignment.TopCenter else Alignment.BottomCenter)
+                    .padding(
+                        top = if (isTopOverscroll) 10.dp else 0.dp,
+                        bottom = if (!isTopOverscroll) bottomContentPadding else 0.dp
+                    )
+            )
+        }
+
+        if (page.visibleEntries.size >= 6 && (canScrollForward || canScrollBackward)) {
+            FloatingAlphabetScrubber(
+                entries = page.visibleEntries,
+                firstVisibleIndex = firstVisibleIndex,
+                isScrollInProgress = isScrollInProgress,
+                onScrubToIndex = { idx ->
+                    if (page.isGridLayout) {
+                        gridState.scrollToItem(idx)
+                    } else {
+                        listState.scrollToItem(idx)
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .padding(top = 12.dp, bottom = bottomContentPadding, end = 4.dp)
+            )
+        }
+    }
+}
+
+private fun calculateViewportEdgeScale(
+    itemTop: Float,
+    itemHeight: Float,
+    viewportStart: Float,
+    viewportEnd: Float,
+    bottomDockZonePx: Float
+): Float {
+    val safeHeight = itemHeight.coerceAtLeast(1f)
+    if (itemTop < viewportStart) {
+        val clipFraction = ((viewportStart - itemTop) / safeHeight).coerceIn(0f, 1f)
+        return lerp(1f, 0.92f, clipFraction)
+    }
+    val itemBottom = itemTop + safeHeight
+    val dockStart = viewportEnd - bottomDockZonePx
+    if (itemBottom > dockStart) {
+        val dockFraction = ((itemBottom - dockStart) / (safeHeight + bottomDockZonePx * 0.35f))
+            .coerceIn(0f, 1f)
+        return lerp(1f, 0.94f, dockFraction)
+    }
+    return 1f
+}
+
+@Composable
+private fun OverscrollCrestBadge(
+    category: String,
+    pullPxProvider: () -> Float,
+    fontStyle: AppFontStyle,
+    modifier: Modifier = Modifier
+) {
+    val badgeFont = if (fontStyle == AppFontStyle.KIWI) {
+        KiwiMaruFontFamily
+    } else {
+        WdxlLubrifontFamily
+    }
+
+    Surface(
+        shape = categoryWatermarkShape(category),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shadowElevation = 4.dp,
+        modifier = modifier
+            .size(52.dp)
+            .graphicsLayer {
+                val pullPx = pullPxProvider()
+                val fraction = (abs(pullPx) / 140f).coerceIn(0f, 1f)
+                val badgeScale = lerp(0.42f, 1.06f, fraction)
+                scaleX = badgeScale
+                scaleY = badgeScale
+                alpha = fraction.coerceIn(0f, 0.94f)
+                rotationZ = pullPx * 0.65f
+                translationY = pullPx * 0.16f
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = "記",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = badgeFont
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingAlphabetScrubber(
+    entries: List<MediaEntryEntity>,
+    firstVisibleIndex: Int,
+    isScrollInProgress: Boolean,
+    onScrubToIndex: suspend (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val haptics = rememberPixelHaptics()
+    val density = LocalDensity.current
+
+    var trackHeightPx by remember { mutableIntStateOf(0) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+
+    var showBubble by remember { mutableStateOf(false) }
+    LaunchedEffect(isScrollInProgress, isScrubbing) {
+        if (isScrubbing || isScrollInProgress) {
+            showBubble = true
+        } else {
+            delay(850L)
+            showBubble = false
+        }
+    }
+
+    val maxIndex = (entries.size - 1).coerceAtLeast(1)
+    val effectiveFraction = if (isScrubbing) {
+        scrubFraction.coerceIn(0f, 1f)
+    } else {
+        (firstVisibleIndex.toFloat() / maxIndex).coerceIn(0f, 1f)
+    }
+    val activeIndex = if (isScrubbing) {
+        (effectiveFraction * maxIndex).roundToInt().coerceIn(0, maxIndex)
+    } else {
+        firstVisibleIndex.coerceIn(0, maxIndex)
+    }
+    val activeLetter = entries.getOrNull(activeIndex)?.let { titleJumpBucket(it.title) } ?: "#"
+
+    var lastHapticLetter by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(isScrubbing, activeLetter) {
+        if (!isScrubbing) {
+            lastHapticLetter = null
+        } else if (lastHapticLetter != activeLetter) {
+            lastHapticLetter = activeLetter
+            haptics.tap()
+        }
+    }
+
+    LaunchedEffect(isScrubbing, activeIndex) {
+        if (isScrubbing) {
+            onScrubToIndex(activeIndex)
+        }
+    }
+
+    val thumbHeightPx = remember(density) { with(density) { 40.dp.toPx() } }
+    val bubbleSizePx = remember(density) { with(density) { 54.dp.toPx() } }
+
+    val bubbleFadeIn = motionScheme.fastEffectsSpec<Float>()
+    val bubbleFadeOut = motionScheme.fastEffectsSpec<Float>()
+    val bubbleScaleIn = motionScheme.fastSpatialSpec<Float>()
+    val bubbleScaleOut = motionScheme.fastSpatialSpec<Float>()
+
+    Box(
+        modifier = modifier
+            .width(96.dp)
+            .onSizeChanged { trackHeightPx = it.height },
+        contentAlignment = Alignment.TopEnd
+    ) {
+        val travelRange = (trackHeightPx - thumbHeightPx).coerceAtLeast(0f)
+        val thumbY = travelRange * effectiveFraction
+        val bubbleY = (thumbY - (bubbleSizePx - thumbHeightPx) / 2f)
+            .coerceIn(0f, (trackHeightPx - bubbleSizePx).coerceAtLeast(0f))
+
+        AnimatedVisibility(
+            visible = showBubble,
+            enter = fadeIn(bubbleFadeIn) + scaleIn(initialScale = 0.6f, animationSpec = bubbleScaleIn),
+            exit = fadeOut(bubbleFadeOut) + scaleOut(targetScale = 0.6f, animationSpec = bubbleScaleOut),
+            modifier = Modifier
+                .offset(x = (-14).dp)
+                .graphicsLayer { translationY = bubbleY }
+        ) {
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = 28.dp,
+                    topEnd = 28.dp,
+                    bottomStart = 28.dp,
+                    bottomEnd = 10.dp
+                ),
+                color = if (isScrubbing) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                },
+                contentColor = if (isScrubbing) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                },
+                shadowElevation = 4.dp,
+                modifier = Modifier.size(54.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    AnimatedContent(
+                        targetState = activeLetter,
+                        transitionSpec = {
+                            fadeIn(bubbleFadeIn).togetherWith(fadeOut(bubbleFadeOut))
+                        },
+                        label = "scrubber_letter_morph"
+                    ) { letter ->
+                        Text(
+                            text = letter,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .width(30.dp)
+                .fillMaxHeight()
+                .pointerInput(entries.size, trackHeightPx) {
+                    if (trackHeightPx <= 0 || entries.isEmpty()) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        isScrubbing = true
+                        scrubFraction = ((down.position.y - thumbHeightPx / 2f) /
+                            (trackHeightPx - thumbHeightPx).coerceAtLeast(1f))
+                            .coerceIn(0f, 1f)
+                        do {
+                            val event = awaitPointerEvent()
+                            val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (pointer.pressed) {
+                                pointer.consume()
+                                scrubFraction = ((pointer.position.y - thumbHeightPx / 2f) /
+                                    (trackHeightPx - thumbHeightPx).coerceAtLeast(1f))
+                                    .coerceIn(0f, 1f)
+                            }
+                        } while (pointer.pressed)
+                        isScrubbing = false
+                    }
+                }
+        )
     }
 }
 
@@ -594,8 +1113,11 @@ private fun TopWavyHeader(
     celebrationCount: Int,
     selectedCategory: String,
     statusNotice: String?,
+    isCompact: Boolean,
     onSelectCategory: (String) -> Unit,
-    onOpenOverview: () -> Unit
+    onExpandHeader: () -> Unit,
+    onOpenOverview: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val motionScheme = MaterialTheme.motionScheme
     val isComplete = totalCount > 0 && doneCount == totalCount
@@ -632,11 +1154,7 @@ private fun TopWavyHeader(
         label = "counter_fg_color"
     )
 
-    val badgeFadeIn = motionScheme.defaultEffectsSpec<Float>()
-    val badgeFadeOut = motionScheme.fastEffectsSpec<Float>()
     val badgeScaleIn = motionScheme.defaultSpatialSpec<Float>()
-    val badgeScaleOut = motionScheme.fastSpatialSpec<Float>()
-
     var handledCelebration by remember { mutableIntStateOf(celebrationCount) }
     var burstTrigger by remember { mutableIntStateOf(0) }
     val badgePopScale = remember { Animatable(1f) }
@@ -651,91 +1169,201 @@ private fun TopWavyHeader(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        LinearWavyProgressIndicator(
-            progress = { animatedProgress },
-            modifier = Modifier.fillMaxWidth(),
-            color = progressColor,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-        )
+    val topPadding by animateDpAsState(
+        targetValue = if (isCompact) 8.dp else 12.dp,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "header_top_pad"
+    )
+    val sectionSpacing by animateDpAsState(
+        targetValue = if (isCompact) 0.dp else 12.dp,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "header_section_spacing"
+    )
 
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = topPadding)
+            .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec()),
+        verticalArrangement = Arrangement.spacedBy(sectionSpacing)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            CategoryButtonGroup(
-                selectedCategory = selectedCategory,
-                onSelectCategory = onSelectCategory
+            AnimatedVisibility(
+                visible = isCompact,
+                enter = expandHorizontally(motionScheme.defaultSpatialSpec()) +
+                    fadeIn(motionScheme.defaultEffectsSpec()),
+                exit = shrinkHorizontally(motionScheme.fastSpatialSpec()) +
+                    fadeOut(motionScheme.fastEffectsSpec())
+            ) {
+                Surface(
+                    onClick = onExpandHeader,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = categoryIcon(selectedCategory),
+                            contentDescription = "Expand categories",
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = MediaCategory.label(selectedCategory),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            LinearWavyProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier.weight(1f),
+                color = progressColor,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
 
-            Box(contentAlignment = Alignment.Center) {
-                TabCompletionBurst(
-                    triggerCount = burstTrigger,
-                    modifier = Modifier.requiredSize(width = 160.dp, height = 96.dp)
+            AnimatedVisibility(
+                visible = isCompact,
+                enter = expandHorizontally(motionScheme.defaultSpatialSpec()) +
+                    fadeIn(motionScheme.defaultEffectsSpec()),
+                exit = shrinkHorizontally(motionScheme.fastSpatialSpec()) +
+                    fadeOut(motionScheme.fastEffectsSpec())
+            ) {
+                HeaderStatusPill(
+                    statusNotice = statusNotice,
+                    doneCount = doneCount,
+                    totalCount = totalCount,
+                    counterBg = counterBg,
+                    counterFg = counterFg,
+                    popScale = badgePopScale.value,
+                    onOpenOverview = onOpenOverview,
+                    compact = true
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = !isCompact,
+            enter = expandVertically(motionScheme.defaultSpatialSpec()) +
+                fadeIn(motionScheme.defaultEffectsSpec()),
+            exit = shrinkVertically(motionScheme.fastSpatialSpec()) +
+                fadeOut(motionScheme.fastEffectsSpec())
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CategoryButtonGroup(
+                    selectedCategory = selectedCategory,
+                    onSelectCategory = onSelectCategory
                 )
 
-                AnimatedContent(
-                    targetState = statusNotice,
-                    transitionSpec = {
-                        (fadeIn(badgeFadeIn) +
-                            scaleIn(initialScale = 0.88f, animationSpec = badgeScaleIn))
-                            .togetherWith(
-                                fadeOut(badgeFadeOut) +
-                                    scaleOut(targetScale = 0.88f, animationSpec = badgeScaleOut)
-                            )
-                    },
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = badgePopScale.value
-                        scaleY = badgePopScale.value
-                    },
-                    label = "header_right_badge"
-                ) { notice ->
-                    if (notice != null) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        ) {
-                            Text(
-                                text = notice,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
-                        }
-                    } else {
-                        Surface(
-                            onClick = onOpenOverview,
-                            shape = CircleShape,
-                            color = counterBg,
-                            contentColor = counterFg
-                        ) {
-                            val counterStyle = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 14.sp,
-                                fontFeatureSettings = "tnum"
-                            )
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RollingIntegerText(value = doneCount, style = counterStyle)
-                                Text(
-                                    text = " / ",
-                                    style = counterStyle,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                RollingIntegerText(value = totalCount, style = counterStyle)
-                            }
-                        }
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    TabCompletionBurst(
+                        triggerCount = burstTrigger,
+                        modifier = Modifier.requiredSize(width = 160.dp, height = 96.dp)
+                    )
+
+                    HeaderStatusPill(
+                        statusNotice = statusNotice,
+                        doneCount = doneCount,
+                        totalCount = totalCount,
+                        counterBg = counterBg,
+                        counterFg = counterFg,
+                        popScale = badgePopScale.value,
+                        onOpenOverview = onOpenOverview,
+                        compact = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderStatusPill(
+    statusNotice: String?,
+    doneCount: Int,
+    totalCount: Int,
+    counterBg: Color,
+    counterFg: Color,
+    popScale: Float,
+    onOpenOverview: () -> Unit,
+    compact: Boolean
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val badgeFadeIn = motionScheme.defaultEffectsSpec<Float>()
+    val badgeFadeOut = motionScheme.fastEffectsSpec<Float>()
+    val badgeScaleIn = motionScheme.defaultSpatialSpec<Float>()
+    val badgeScaleOut = motionScheme.fastSpatialSpec<Float>()
+    val horizontalPad = if (compact) 11.dp else 14.dp
+    val verticalPad = if (compact) 7.dp else 8.dp
+    val fontSize = if (compact) 13.sp else 14.sp
+
+    AnimatedContent(
+        targetState = statusNotice,
+        transitionSpec = {
+            (fadeIn(badgeFadeIn) +
+                scaleIn(initialScale = 0.88f, animationSpec = badgeScaleIn))
+                .togetherWith(
+                    fadeOut(badgeFadeOut) +
+                        scaleOut(targetScale = 0.88f, animationSpec = badgeScaleOut)
+                )
+        },
+        modifier = Modifier.graphicsLayer {
+            scaleX = popScale
+            scaleY = popScale
+        },
+        label = if (compact) "header_compact_badge" else "header_right_badge"
+    ) { notice ->
+        if (notice != null) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            ) {
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = horizontalPad, vertical = verticalPad)
+                )
+            }
+        } else {
+            Surface(
+                onClick = onOpenOverview,
+                shape = CircleShape,
+                color = counterBg,
+                contentColor = counterFg
+            ) {
+                val counterStyle = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = fontSize,
+                    fontFeatureSettings = "tnum"
+                )
+                Row(
+                    modifier = Modifier.padding(horizontal = horizontalPad, vertical = verticalPad),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RollingIntegerText(value = doneCount, style = counterStyle)
+                    Text(
+                        text = " / ",
+                        style = counterStyle,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    RollingIntegerText(value = totalCount, style = counterStyle)
                 }
             }
         }
@@ -813,6 +1441,7 @@ private fun MediaEntryCard(
     fontStyle: AppFontStyle,
     isGrid: Boolean,
     isHighlighted: Boolean = false,
+    edgeScaleProvider: () -> Float = { 1f },
     onToggleDone: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
@@ -937,8 +1566,9 @@ private fun MediaEntryCard(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = pressScale * highlightScale
-                scaleY = pressScale * highlightScale
+                val finalScale = pressScale * highlightScale * edgeScaleProvider()
+                scaleX = finalScale
+                scaleY = finalScale
             }
     ) {
         val clickModifier = Modifier.combinedClickable(
@@ -1140,7 +1770,8 @@ private fun EmptyCategoryState(
     statusFilter: StatusFilter,
     searchQuery: String,
     onAddClick: () -> Unit,
-    bottomClearance: androidx.compose.ui.unit.Dp
+    bottomClearance: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier
 ) {
     val badgeShape = categoryWatermarkShape(category)
     val singular = MediaCategory.singular(category)
@@ -1155,7 +1786,7 @@ private fun EmptyCategoryState(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .padding(bottom = bottomClearance),
         contentAlignment = Alignment.Center
@@ -1221,6 +1852,7 @@ private fun EmptyCategoryState(
 
 @Composable
 private fun ThumbZoneFloatingDock(
+    expanded: Boolean,
     isGridLayout: Boolean,
     statusFilter: StatusFilter,
     fontStyle: AppFontStyle,
@@ -1273,7 +1905,7 @@ private fun ThumbZoneFloatingDock(
         contentAlignment = Alignment.Center
     ) {
         HorizontalFloatingToolbar(
-            expanded = true,
+            expanded = expanded,
             colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
             floatingActionButton = {
                 FloatingToolbarDefaults.VibrantFloatingActionButton(

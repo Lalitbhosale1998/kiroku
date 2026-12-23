@@ -842,8 +842,8 @@ private fun MediaEntryCard(
     )
     val containerColor by animateColorAsState(
         targetValue = when {
-            isHighlighted -> MaterialTheme.colorScheme.tertiaryContainer
-            entry.isDone -> MaterialTheme.colorScheme.surfaceContainerLow
+            isHighlighted -> MaterialTheme.colorScheme.primaryContainer
+            entry.isDone -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = motionScheme.defaultEffectsSpec(),
@@ -851,22 +851,22 @@ private fun MediaEntryCard(
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            isHighlighted -> MaterialTheme.colorScheme.tertiary
-            entry.isDone -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
-            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+            isHighlighted -> MaterialTheme.colorScheme.primary
+            entry.isDone -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+            else -> Color.Transparent
         },
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "entry_border_color"
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (isHighlighted) 2.dp else 1.dp,
+        targetValue = if (isHighlighted) 2.dp else 1.25.dp,
         animationSpec = motionScheme.fastSpatialSpec(),
         label = "entry_border_width"
     )
     val titleColor by animateColorAsState(
         targetValue = when {
-            isHighlighted -> MaterialTheme.colorScheme.onTertiaryContainer
-            entry.isDone -> MaterialTheme.colorScheme.onSurfaceVariant
+            isHighlighted -> MaterialTheme.colorScheme.onPrimaryContainer
+            entry.isDone -> MaterialTheme.colorScheme.onTertiaryContainer
             else -> MaterialTheme.colorScheme.onSurface
         },
         animationSpec = motionScheme.defaultEffectsSpec(),
@@ -949,8 +949,8 @@ private fun MediaEntryCard(
         )
         val targetWeight = when {
             isPressed -> 780
-            entry.isDone -> 500
-            else -> 600
+            entry.isDone -> 640
+            else -> 540
         }
 
         if (isGrid) {
@@ -1030,12 +1030,12 @@ private fun SeasonPill(
     Surface(
         shape = CircleShape,
         color = if (isDone) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
         } else {
             MaterialTheme.colorScheme.secondaryContainer
         },
         contentColor = if (isDone) {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            MaterialTheme.colorScheme.onSurface
         } else {
             MaterialTheme.colorScheme.onSecondaryContainer
         },

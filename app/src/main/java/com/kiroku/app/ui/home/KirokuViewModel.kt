@@ -101,12 +101,17 @@ class KirokuViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(editingEntry = entry, addSheetOpen = false) }
     }
 
-    fun addEntry(title: String, japaneseTitle: String, category: String) {
+    fun addEntry(
+        title: String,
+        japaneseTitle: String,
+        season: Int?,
+        category: String
+    ) {
         val clean = title.trim()
         if (clean.isEmpty()) return
         _uiState.update { it.copy(addSheetOpen = false, statusNotice = null) }
         viewModelScope.launch {
-            repository.addEntry(clean, japaneseTitle, category)
+            repository.addEntry(clean, japaneseTitle, season, category)
             if (category != _uiState.value.selectedCategory) {
                 preferences.setSelectedCategory(category)
             }
@@ -117,13 +122,14 @@ class KirokuViewModel(application: Application) : AndroidViewModel(application) 
         entry: MediaEntryEntity,
         newTitle: String,
         newJapaneseTitle: String,
+        newSeason: Int?,
         newCategory: String
     ) {
         val clean = newTitle.trim()
         if (clean.isEmpty()) return
         _uiState.update { it.copy(editingEntry = null, statusNotice = "Updated") }
         viewModelScope.launch {
-            repository.updateEntry(entry, clean, newJapaneseTitle, newCategory)
+            repository.updateEntry(entry, clean, newJapaneseTitle, newSeason, newCategory)
         }
     }
 

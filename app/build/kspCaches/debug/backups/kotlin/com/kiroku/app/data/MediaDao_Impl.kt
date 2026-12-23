@@ -33,30 +33,42 @@ public class MediaDao_Impl(
   init {
     this.__db = __db
     this.__insertAdapterOfMediaEntryEntity = object : EntityInsertAdapter<MediaEntryEntity>() {
-      protected override fun createQuery(): String = "INSERT OR REPLACE INTO `media_entries` (`id`,`title`,`japaneseTitle`,`category`,`isDone`,`createdAt`) VALUES (nullif(?, 0),?,?,?,?,?)"
+      protected override fun createQuery(): String = "INSERT OR REPLACE INTO `media_entries` (`id`,`title`,`japaneseTitle`,`season`,`category`,`isDone`,`createdAt`) VALUES (nullif(?, 0),?,?,?,?,?,?)"
 
       protected override fun bind(statement: SQLiteStatement, entity: MediaEntryEntity) {
         statement.bindLong(1, entity.id)
         statement.bindText(2, entity.title)
         statement.bindText(3, entity.japaneseTitle)
-        statement.bindText(4, entity.category)
+        val _tmpSeason: Int? = entity.season
+        if (_tmpSeason == null) {
+          statement.bindNull(4)
+        } else {
+          statement.bindLong(4, _tmpSeason.toLong())
+        }
+        statement.bindText(5, entity.category)
         val _tmp: Int = if (entity.isDone) 1 else 0
-        statement.bindLong(5, _tmp.toLong())
-        statement.bindLong(6, entity.createdAt)
+        statement.bindLong(6, _tmp.toLong())
+        statement.bindLong(7, entity.createdAt)
       }
     }
     this.__updateAdapterOfMediaEntryEntity = object : EntityDeleteOrUpdateAdapter<MediaEntryEntity>() {
-      protected override fun createQuery(): String = "UPDATE OR ABORT `media_entries` SET `id` = ?,`title` = ?,`japaneseTitle` = ?,`category` = ?,`isDone` = ?,`createdAt` = ? WHERE `id` = ?"
+      protected override fun createQuery(): String = "UPDATE OR ABORT `media_entries` SET `id` = ?,`title` = ?,`japaneseTitle` = ?,`season` = ?,`category` = ?,`isDone` = ?,`createdAt` = ? WHERE `id` = ?"
 
       protected override fun bind(statement: SQLiteStatement, entity: MediaEntryEntity) {
         statement.bindLong(1, entity.id)
         statement.bindText(2, entity.title)
         statement.bindText(3, entity.japaneseTitle)
-        statement.bindText(4, entity.category)
+        val _tmpSeason: Int? = entity.season
+        if (_tmpSeason == null) {
+          statement.bindNull(4)
+        } else {
+          statement.bindLong(4, _tmpSeason.toLong())
+        }
+        statement.bindText(5, entity.category)
         val _tmp: Int = if (entity.isDone) 1 else 0
-        statement.bindLong(5, _tmp.toLong())
-        statement.bindLong(6, entity.createdAt)
-        statement.bindLong(7, entity.id)
+        statement.bindLong(6, _tmp.toLong())
+        statement.bindLong(7, entity.createdAt)
+        statement.bindLong(8, entity.id)
       }
     }
   }
@@ -80,6 +92,7 @@ public class MediaDao_Impl(
         val _columnIndexOfId: Int = getColumnIndexOrThrow(_stmt, "id")
         val _columnIndexOfTitle: Int = getColumnIndexOrThrow(_stmt, "title")
         val _columnIndexOfJapaneseTitle: Int = getColumnIndexOrThrow(_stmt, "japaneseTitle")
+        val _columnIndexOfSeason: Int = getColumnIndexOrThrow(_stmt, "season")
         val _columnIndexOfCategory: Int = getColumnIndexOrThrow(_stmt, "category")
         val _columnIndexOfIsDone: Int = getColumnIndexOrThrow(_stmt, "isDone")
         val _columnIndexOfCreatedAt: Int = getColumnIndexOrThrow(_stmt, "createdAt")
@@ -92,6 +105,12 @@ public class MediaDao_Impl(
           _tmpTitle = _stmt.getText(_columnIndexOfTitle)
           val _tmpJapaneseTitle: String
           _tmpJapaneseTitle = _stmt.getText(_columnIndexOfJapaneseTitle)
+          val _tmpSeason: Int?
+          if (_stmt.isNull(_columnIndexOfSeason)) {
+            _tmpSeason = null
+          } else {
+            _tmpSeason = _stmt.getLong(_columnIndexOfSeason).toInt()
+          }
           val _tmpCategory: String
           _tmpCategory = _stmt.getText(_columnIndexOfCategory)
           val _tmpIsDone: Boolean
@@ -100,7 +119,7 @@ public class MediaDao_Impl(
           _tmpIsDone = _tmp != 0
           val _tmpCreatedAt: Long
           _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
-          _item = MediaEntryEntity(_tmpId,_tmpTitle,_tmpJapaneseTitle,_tmpCategory,_tmpIsDone,_tmpCreatedAt)
+          _item = MediaEntryEntity(_tmpId,_tmpTitle,_tmpJapaneseTitle,_tmpSeason,_tmpCategory,_tmpIsDone,_tmpCreatedAt)
           _result.add(_item)
         }
         _result

@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Translate
@@ -192,13 +193,13 @@ fun KirokuRoute(
         onDismissEditor = {
             viewModel.dismissEditorSheet()
         },
-        onSaveNew = { title, japaneseTitle, category ->
+        onSaveNew = { title, japaneseTitle, season, category ->
             haptics.donePop()
-            viewModel.addEntry(title, japaneseTitle, category)
+            viewModel.addEntry(title, japaneseTitle, season, category)
         },
-        onSaveEdit = { entry, title, japaneseTitle, category ->
+        onSaveEdit = { entry, title, japaneseTitle, season, category ->
             haptics.donePop()
-            viewModel.saveEdit(entry, title, japaneseTitle, category)
+            viewModel.saveEdit(entry, title, japaneseTitle, season, category)
         },
         onDeleteEntry = { entry ->
             haptics.remove()
@@ -236,8 +237,8 @@ private fun KirokuScreen(
     onOpenAdd: () -> Unit,
     onOpenEdit: (MediaEntryEntity) -> Unit,
     onDismissEditor: () -> Unit,
-    onSaveNew: (String, String, String) -> Unit,
-    onSaveEdit: (MediaEntryEntity, String, String, String) -> Unit,
+    onSaveNew: (String, String, Int?, String) -> Unit,
+    onSaveEdit: (MediaEntryEntity, String, String, Int?, String) -> Unit,
     onDeleteEntry: (MediaEntryEntity) -> Unit,
     onToggleSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -764,37 +765,50 @@ private fun MediaEntryCard(
         }
     }
 
+    val seasonValue = entry.season?.takeIf { it > 0 && entry.category != MediaCategory.GAME }
+
     val doneIndicator: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier.size(34.dp),
-            contentAlignment = Alignment.Center
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            DoneShapeBurst(
-                triggerCount = burstTrigger,
-                modifier = Modifier.requiredSize(72.dp)
-            )
-            ExpressiveIconMorph(
-                targetState = entry.isDone,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = iconPop.value
-                    scaleY = iconPop.value
-                },
-                label = "entry_done_icon_${entry.id}"
-            ) { done ->
-                Icon(
-                    imageVector = if (done) {
-                        Icons.Rounded.CheckCircle
-                    } else {
-                        Icons.Rounded.RadioButtonUnchecked
-                    },
-                    contentDescription = if (done) "Done" else "Not done",
-                    tint = if (done) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    },
-                    modifier = Modifier.size(24.dp)
+            if (seasonValue != null) {
+                SeasonPill(
+                    season = seasonValue,
+                    isDone = entry.isDone
                 )
+            }
+            Box(
+                modifier = Modifier.size(34.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                DoneShapeBurst(
+                    triggerCount = burstTrigger,
+                    modifier = Modifier.requiredSize(72.dp)
+                )
+                ExpressiveIconMorph(
+                    targetState = entry.isDone,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = iconPop.value
+                        scaleY = iconPop.value
+                    },
+                    label = "entry_done_icon_${entry.id}"
+                ) { done ->
+                    Icon(
+                        imageVector = if (done) {
+                            Icons.Rounded.CheckCircle
+                        } else {
+                            Icons.Rounded.RadioButtonUnchecked
+                        },
+                        contentDescription = if (done) "Done" else "Not done",
+                        tint = if (done) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        },
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
     }
@@ -929,6 +943,38 @@ private fun MediaEntryCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SeasonPill(
+    season: Int,
+    isDone: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (isDone) {
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        },
+        contentColor = if (isDone) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        },
+        modifier = modifier
+    ) {
+        Text(
+            text = "S$season",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFeatureSettings = "tnum"
+            ),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        )
     }
 }
 
@@ -1246,11 +1292,13 @@ private fun EntryEditorBottomSheet(
     defaultCategory: String,
     fontStyle: AppFontStyle,
     onDismiss: () -> Unit,
-    onAdd: (String, String, String) -> Unit,
-    onSaveEdit: (MediaEntryEntity, String, String, String) -> Unit,
+    onAdd: (String, String, Int?, String) -> Unit,
+    onSaveEdit: (MediaEntryEntity, String, String, Int?, String) -> Unit,
     onDelete: (MediaEntryEntity) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptics = rememberPixelHaptics()
+    val motionScheme = MaterialTheme.motionScheme
     val isEditing = editingEntry != null
     var title by remember(editingEntry?.id) {
         mutableStateOf(editingEntry?.title.orEmpty())
@@ -1260,6 +1308,9 @@ private fun EntryEditorBottomSheet(
     }
     var category by remember(editingEntry?.id, defaultCategory) {
         mutableStateOf(editingEntry?.category ?: defaultCategory)
+    }
+    var season by remember(editingEntry?.id) {
+        mutableStateOf(editingEntry?.season)
     }
     val focusRequester = remember { FocusRequester() }
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -1276,10 +1327,11 @@ private fun EntryEditorBottomSheet(
 
     val submit: () -> Unit = {
         if (title.isNotBlank()) {
+            val resolvedSeason = if (category == MediaCategory.GAME) null else season
             if (editingEntry != null) {
-                onSaveEdit(editingEntry, title, japaneseTitle, category)
+                onSaveEdit(editingEntry, title, japaneseTitle, resolvedSeason, category)
             } else {
-                onAdd(title, japaneseTitle, category)
+                onAdd(title, japaneseTitle, resolvedSeason, category)
             }
         }
     }
@@ -1335,7 +1387,7 @@ private fun EntryEditorBottomSheet(
                 onValueChange = { japaneseTitle = it },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
-                label = { Text("Japanese name (optional)") },
+                label = { Text("Japanese name") },
                 textStyle = MaterialTheme.typography.titleMedium.copy(
                     fontFamily = japaneseFontFor(fontStyle),
                     fontWeight = FontWeight.Normal,
@@ -1346,6 +1398,22 @@ private fun EntryEditorBottomSheet(
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            AnimatedVisibility(
+                visible = category != MediaCategory.GAME,
+                enter = fadeIn(motionScheme.defaultEffectsSpec()) +
+                    slideInVertically(motionScheme.defaultSpatialSpec()) { -it / 3 },
+                exit = fadeOut(motionScheme.fastEffectsSpec()) +
+                    slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 3 }
+            ) {
+                SeasonNumberToggle(
+                    season = season,
+                    onSeasonChange = { next ->
+                        haptics.tap()
+                        season = next
+                    }
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1394,6 +1462,108 @@ private fun EntryEditorBottomSheet(
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeasonNumberToggle(
+    season: Int?,
+    onSeasonChange: (Int?) -> Unit
+) {
+    val active = season != null
+    val displayWeight = rememberAnimatedOutfitFontFamily(
+        targetWeight = if (active) 700 else 500,
+        label = "season_toggle_wght"
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Season",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ToggleButton(
+                checked = false,
+                enabled = active,
+                onCheckedChange = {
+                    val current = season ?: return@ToggleButton
+                    onSeasonChange(if (current > 1) current - 1 else null)
+                },
+                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.height(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Remove,
+                    contentDescription = "Decrease season",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            ToggleButton(
+                checked = active,
+                onCheckedChange = { checked ->
+                    onSeasonChange(if (checked) 1 else null)
+                },
+                shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.height(44.dp)
+            ) {
+                val labelStyle = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 15.sp,
+                    fontFamily = displayWeight,
+                    fontWeight = FontWeight.Normal,
+                    fontFeatureSettings = "tnum",
+                    textMotion = TextMotion.Animated
+                )
+                if (season == null) {
+                    Text(
+                        text = "Off",
+                        style = labelStyle,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "S",
+                            style = labelStyle,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        RollingIntegerText(
+                            value = season,
+                            style = labelStyle
+                        )
+                    }
+                }
+            }
+
+            ToggleButton(
+                checked = false,
+                onCheckedChange = {
+                    onSeasonChange((season ?: 0) + 1)
+                },
+                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.height(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Increase season",
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

@@ -9,6 +9,7 @@ data class MediaEntryEntity(
     val id: Long = 0L,
     val title: String,
     val japaneseTitle: String = "",
+    val season: Int? = null,
     val category: String,
     val isDone: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()

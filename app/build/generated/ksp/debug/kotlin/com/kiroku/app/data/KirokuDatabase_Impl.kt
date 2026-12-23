@@ -32,11 +32,11 @@ public class KirokuDatabase_Impl : KirokuDatabase() {
   }
 
   protected override fun createOpenDelegate(): RoomOpenDelegate {
-    val _openDelegate: RoomOpenDelegate = object : RoomOpenDelegate(2, "138a25bb0fb753511f3367d62ca8ef8b", "ebbeb5d7fadbb6b90cc056a65844c76a") {
+    val _openDelegate: RoomOpenDelegate = object : RoomOpenDelegate(3, "cff1ea4005e216995c7c2379ef39abf8", "2faaa11156db592296a60d64d9eeb35b") {
       public override fun createAllTables(connection: SQLiteConnection) {
-        connection.execSQL("CREATE TABLE IF NOT EXISTS `media_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `japaneseTitle` TEXT NOT NULL, `category` TEXT NOT NULL, `isDone` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)")
+        connection.execSQL("CREATE TABLE IF NOT EXISTS `media_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `japaneseTitle` TEXT NOT NULL, `season` INTEGER, `category` TEXT NOT NULL, `isDone` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)")
         connection.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
-        connection.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '138a25bb0fb753511f3367d62ca8ef8b')")
+        connection.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'cff1ea4005e216995c7c2379ef39abf8')")
       }
 
       public override fun dropAllTables(connection: SQLiteConnection) {
@@ -62,6 +62,7 @@ public class KirokuDatabase_Impl : KirokuDatabase() {
         _columnsMediaEntries.put("id", TableInfo.Column("id", "INTEGER", true, 1, null, TableInfo.CREATED_FROM_ENTITY))
         _columnsMediaEntries.put("title", TableInfo.Column("title", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY))
         _columnsMediaEntries.put("japaneseTitle", TableInfo.Column("japaneseTitle", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY))
+        _columnsMediaEntries.put("season", TableInfo.Column("season", "INTEGER", false, 0, null, TableInfo.CREATED_FROM_ENTITY))
         _columnsMediaEntries.put("category", TableInfo.Column("category", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY))
         _columnsMediaEntries.put("isDone", TableInfo.Column("isDone", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY))
         _columnsMediaEntries.put("createdAt", TableInfo.Column("createdAt", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY))

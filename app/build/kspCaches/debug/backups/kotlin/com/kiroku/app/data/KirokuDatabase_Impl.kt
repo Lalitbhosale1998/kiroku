@@ -32,7 +32,7 @@ public class KirokuDatabase_Impl : KirokuDatabase() {
   }
 
   protected override fun createOpenDelegate(): RoomOpenDelegate {
-    val _openDelegate: RoomOpenDelegate = object : RoomOpenDelegate(3, "cff1ea4005e216995c7c2379ef39abf8", "2faaa11156db592296a60d64d9eeb35b") {
+    val _openDelegate: RoomOpenDelegate = object : RoomOpenDelegate(4, "cff1ea4005e216995c7c2379ef39abf8", "2faaa11156db592296a60d64d9eeb35b") {
       public override fun createAllTables(connection: SQLiteConnection) {
         connection.execSQL("CREATE TABLE IF NOT EXISTS `media_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `japaneseTitle` TEXT NOT NULL, `season` INTEGER, `category` TEXT NOT NULL, `isDone` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)")
         connection.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")

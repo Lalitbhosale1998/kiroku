@@ -1,9 +1,5 @@
 [
-  { "title": "Blacklist", "category": "SERIES", "season": 1 },
-  { "title": "Blacklist", "category": "SERIES", "season": 2 },
   { "title": "Blacklist", "category": "SERIES", "season": 3 },
-  { "title": "Silo", "category": "SERIES", "season": 1 },
-  { "title": "Silo", "category": "SERIES", "season": 2 },
   { "title": "Silo", "category": "SERIES", "season": 3 },
   { "title": "Ghost of Tsushima", "category": "GAME", "season": null },
   { "title": "Cyberpunk 2077", "category": "GAME", "season": null },

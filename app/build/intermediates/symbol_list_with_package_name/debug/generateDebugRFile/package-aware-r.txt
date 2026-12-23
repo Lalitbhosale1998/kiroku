@@ -6,6 +6,7 @@ font kiwi_maru_light
 font kiwi_maru_medium
 font kiwi_maru_regular
 font outfit_bold
+font outfit_extrabold
 font outfit_medium
 font outfit_regular
 font outfit_semibold

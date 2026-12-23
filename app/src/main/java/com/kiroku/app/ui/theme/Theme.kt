@@ -21,22 +21,83 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.sp
 import com.kiroku.app.R
+import com.kiroku.app.data.AppFontStyle
 import kotlin.math.roundToInt
+
+val JapaneseLocale = LocaleList("ja")
 
 val OutfitFontFamily = FontFamily(
     Font(R.font.outfit_regular, FontWeight.Normal),
     Font(R.font.outfit_medium, FontWeight.Medium),
     Font(R.font.outfit_semibold, FontWeight.SemiBold),
-    Font(R.font.outfit_bold, FontWeight.Bold)
+    Font(R.font.outfit_bold, FontWeight.Bold),
+    Font(R.font.outfit_extrabold, FontWeight.ExtraBold)
 )
 
 val KiwiMaruFontFamily = FontFamily(
     Font(R.font.kiwi_maru_light, FontWeight.Light),
     Font(R.font.kiwi_maru_regular, FontWeight.Normal),
-    Font(R.font.kiwi_maru_medium, FontWeight.Medium)
+    Font(R.font.kiwi_maru_medium, FontWeight.Medium),
+    Font(R.font.kiwi_maru_medium, FontWeight.SemiBold),
+    Font(R.font.kiwi_maru_medium, FontWeight.Bold)
 )
+
+val WdxlLubrifontFamily = FontFamily(
+    Font(R.font.wdxl_lubrifont_jp_n_regular, FontWeight.Normal),
+    Font(R.font.wdxl_lubrifont_jp_n_regular, FontWeight.Medium),
+    Font(R.font.wdxl_lubrifont_jp_n_regular, FontWeight.Bold)
+)
+
+fun containsJapanese(text: String): Boolean {
+    return text.any { ch ->
+        ch in '\u3040'..'\u30FF' ||
+            ch in '\u4E00'..'\u9FFF' ||
+            ch in '\uFF66'..'\uFF9F'
+    }
+}
+
+@Composable
+fun rememberEntryTitleTextStyle(
+    title: String,
+    fontStyle: AppFontStyle,
+    targetWeight: Int,
+    label: String
+): TextStyle {
+    val isJapanese = containsJapanese(title)
+    val animatedOutfit = rememberAnimatedOutfitFontFamily(
+        targetWeight = if (fontStyle == AppFontStyle.AUTO && !isJapanese) targetWeight else 500,
+        label = label
+    )
+    return when (fontStyle) {
+        AppFontStyle.KIWI -> MaterialTheme.typography.titleMedium.copy(
+            fontFamily = KiwiMaruFontFamily,
+            fontWeight = if (targetWeight >= 600) FontWeight.Medium else FontWeight.Normal,
+            localeList = JapaneseLocale
+        )
+        AppFontStyle.WDXL -> MaterialTheme.typography.titleMedium.copy(
+            fontFamily = WdxlLubrifontFamily,
+            fontWeight = FontWeight.Normal,
+            localeList = JapaneseLocale
+        )
+        AppFontStyle.AUTO -> if (isJapanese) {
+            MaterialTheme.typography.titleMedium.copy(
+                fontFamily = KiwiMaruFontFamily,
+                fontWeight = if (targetWeight >= 600) FontWeight.Medium else FontWeight.Normal,
+                localeList = JapaneseLocale
+            )
+        } else {
+            MaterialTheme.typography.titleMedium.copy(
+                fontFamily = animatedOutfit,
+                fontWeight = FontWeight.Normal,
+                textMotion = TextMotion.Animated
+            )
+        }
+    }
+}
 
 @Composable
 fun rememberAnimatedOutfitFontFamily(
@@ -63,10 +124,11 @@ fun rememberAnimatedOutfitFontFamily(
 
 val KirokuTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = KiwiMaruFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 36.sp,
-        lineHeight = 44.sp
+        fontFamily = WdxlLubrifontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 38.sp,
+        lineHeight = 44.sp,
+        localeList = JapaneseLocale
     ),
     titleLarge = TextStyle(
         fontFamily = OutfitFontFamily,

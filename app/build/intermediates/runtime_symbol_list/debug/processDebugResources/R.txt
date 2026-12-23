@@ -210,6 +210,7 @@ int font kiwi_maru_light 0x7f050000
 int font kiwi_maru_medium 0x7f050001
 int font kiwi_maru_regular 0x7f050002
 int font outfit_bold 0x7f050003
+int font outfit_extrabold 0x7f050009
 int font outfit_medium 0x7f050004
 int font outfit_regular 0x7f050005
 int font outfit_semibold 0x7f050006

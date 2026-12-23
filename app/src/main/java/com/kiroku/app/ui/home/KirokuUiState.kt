@@ -1,5 +1,6 @@
 package com.kiroku.app.ui.home
 
+import com.kiroku.app.data.AppFontStyle
 import com.kiroku.app.data.AppThemeMode
 import com.kiroku.app.data.MediaCategory
 import com.kiroku.app.data.MediaEntryEntity
@@ -11,6 +12,7 @@ data class KirokuUiState(
     val entries: List<MediaEntryEntity> = emptyList(),
     val statusFilter: StatusFilter = StatusFilter.ALL,
     val themeMode: AppThemeMode = AppThemeMode.AUTO,
+    val fontStyle: AppFontStyle = AppFontStyle.AUTO,
     val isGridLayout: Boolean = false,
     val searchOpen: Boolean = false,
     val searchQuery: String = "",

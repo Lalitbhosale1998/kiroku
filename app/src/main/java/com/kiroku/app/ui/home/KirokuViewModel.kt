@@ -3,6 +3,7 @@ package com.kiroku.app.ui.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kiroku.app.data.AppFontStyle
 import com.kiroku.app.data.AppThemeMode
 import com.kiroku.app.data.KirokuDatabase
 import com.kiroku.app.data.KirokuPreferences
@@ -53,6 +54,7 @@ class KirokuViewModel(application: Application) : AndroidViewModel(application) 
                         categoryNavDirection = direction,
                         statusFilter = prefs.statusFilter,
                         themeMode = prefs.themeMode,
+                        fontStyle = prefs.fontStyle,
                         isGridLayout = prefs.isGridLayout
                     )
                 }
@@ -185,6 +187,18 @@ class KirokuViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(isGridLayout = nextGrid, statusNotice = notice) }
         viewModelScope.launch {
             preferences.setGridLayout(nextGrid)
+        }
+    }
+
+    fun cycleFontStyle() {
+        val next = when (_uiState.value.fontStyle) {
+            AppFontStyle.AUTO -> AppFontStyle.KIWI
+            AppFontStyle.KIWI -> AppFontStyle.WDXL
+            AppFontStyle.WDXL -> AppFontStyle.AUTO
+        }
+        _uiState.update { it.copy(fontStyle = next, statusNotice = next.label) }
+        viewModelScope.launch {
+            preferences.setFontStyle(next)
         }
     }
 

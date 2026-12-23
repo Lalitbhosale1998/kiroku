@@ -38,3 +38,9 @@ enum class AppThemeMode {
     LIGHT,
     DARK
 }
+
+enum class AppFontStyle(val label: String) {
+    AUTO("Font: Outfit"),
+    KIWI("Font: Kiwi Maru"),
+    WDXL("Font: WDXL")
+}

@@ -5,6 +5,7 @@ int font kiwi_maru_light 0x0
 int font kiwi_maru_medium 0x0
 int font kiwi_maru_regular 0x0
 int font outfit_bold 0x0
+int font outfit_extrabold 0x0
 int font outfit_medium 0x0
 int font outfit_regular 0x0
 int font outfit_semibold 0x0

@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Button
@@ -119,6 +120,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kiroku.app.data.AppFontStyle
 import com.kiroku.app.data.AppThemeMode
 import com.kiroku.app.data.MediaCategory
 import com.kiroku.app.data.MediaEntryEntity
@@ -127,7 +129,9 @@ import com.kiroku.app.ui.components.DoneShapeBurst
 import com.kiroku.app.ui.components.ExpressiveBackdrop
 import com.kiroku.app.ui.components.rememberPixelHaptics
 import com.kiroku.app.ui.theme.KiwiMaruFontFamily
+import com.kiroku.app.ui.theme.WdxlLubrifontFamily
 import com.kiroku.app.ui.theme.rememberAnimatedOutfitFontFamily
+import com.kiroku.app.ui.theme.rememberEntryTitleTextStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -210,6 +214,10 @@ fun KirokuRoute(
             haptics.tap()
             viewModel.cycleFilter()
         },
+        onCycleFont = {
+            haptics.tap()
+            viewModel.cycleFontStyle()
+        },
         onCycleTheme = {
             haptics.tap()
             viewModel.cycleTheme()
@@ -232,6 +240,7 @@ private fun KirokuScreen(
     onSearchQueryChange: (String) -> Unit,
     onToggleLayout: () -> Unit,
     onCycleFilter: () -> Unit,
+    onCycleFont: () -> Unit,
     onCycleTheme: () -> Unit
 ) {
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
@@ -301,6 +310,12 @@ private fun KirokuScreen(
                         focusedBorderColor = MaterialTheme.colorScheme.tertiary,
                         unfocusedBorderColor = Color.Transparent
                     ),
+                    textStyle = rememberEntryTitleTextStyle(
+                        title = uiState.searchQuery,
+                        fontStyle = uiState.fontStyle,
+                        targetWeight = 520,
+                        label = "search_title_wght"
+                    ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -363,6 +378,7 @@ private fun KirokuScreen(
                 if (page.visibleEntries.isEmpty()) {
                     EmptyCategoryState(
                         category = page.category,
+                        fontStyle = uiState.fontStyle,
                         hasAnyInCategory = page.totalInCategory > 0,
                         statusFilter = page.statusFilter,
                         searchQuery = page.searchQuery,
@@ -386,6 +402,7 @@ private fun KirokuScreen(
                         ) { index, entry ->
                             MediaEntryCard(
                                 entry = entry,
+                                fontStyle = uiState.fontStyle,
                                 isGrid = true,
                                 staggerIndex = index,
                                 onToggleDone = { onToggleDone(entry) },
@@ -409,6 +426,7 @@ private fun KirokuScreen(
                         ) { entry ->
                             MediaEntryCard(
                                 entry = entry,
+                                fontStyle = uiState.fontStyle,
                                 isGrid = false,
                                 staggerIndex = 0,
                                 onToggleDone = { onToggleDone(entry) },
@@ -424,11 +442,13 @@ private fun KirokuScreen(
         ThumbZoneFloatingDock(
             isGridLayout = uiState.isGridLayout,
             statusFilter = uiState.statusFilter,
+            fontStyle = uiState.fontStyle,
             themeMode = uiState.themeMode,
             searchOpen = uiState.searchOpen,
             onToggleSearch = onToggleSearch,
             onToggleLayout = onToggleLayout,
             onCycleFilter = onCycleFilter,
+            onCycleFont = onCycleFont,
             onCycleTheme = onCycleTheme,
             onOpenAdd = onOpenAdd,
             modifier = Modifier
@@ -445,6 +465,7 @@ private fun KirokuScreen(
             EntryEditorBottomSheet(
                 editingEntry = editing,
                 defaultCategory = uiState.selectedCategory,
+                fontStyle = uiState.fontStyle,
                 onDismiss = onDismissEditor,
                 onAdd = onSaveNew,
                 onSaveEdit = onSaveEdit,
@@ -615,6 +636,7 @@ private fun CategoryButtonGroup(
 @Composable
 private fun MediaEntryCard(
     entry: MediaEntryEntity,
+    fontStyle: AppFontStyle,
     isGrid: Boolean,
     staggerIndex: Int,
     onToggleDone: () -> Unit,
@@ -740,6 +762,11 @@ private fun MediaEntryCard(
             onClick = onToggleDone,
             onLongClick = onLongPress
         )
+        val targetWeight = when {
+            isPressed -> 780
+            entry.isDone -> 640
+            else -> 500
+        }
 
         if (isGrid) {
             val minGridHeight = if (staggerIndex % 3 == 0) 120.dp else 94.dp
@@ -759,12 +786,13 @@ private fun MediaEntryCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.titleMedium,
+                AnimatedEntryTitle(
+                    title = entry.title,
+                    fontStyle = fontStyle,
+                    targetWeight = targetWeight,
                     color = titleColor,
                     maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
+                    label = "entry_title_${entry.id}"
                 )
             }
         } else {
@@ -776,12 +804,13 @@ private fun MediaEntryCard(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.titleMedium,
+                AnimatedEntryTitle(
+                    title = entry.title,
+                    fontStyle = fontStyle,
+                    targetWeight = targetWeight,
                     color = titleColor,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    label = "entry_title_${entry.id}",
                     modifier = Modifier.weight(1f)
                 )
 
@@ -792,8 +821,54 @@ private fun MediaEntryCard(
 }
 
 @Composable
+private fun AnimatedEntryTitle(
+    title: String,
+    fontStyle: AppFontStyle,
+    targetWeight: Int,
+    color: Color,
+    maxLines: Int,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val fadeInSpec = motionScheme.defaultEffectsSpec<Float>()
+    val fadeOutSpec = motionScheme.fastEffectsSpec<Float>()
+    val scaleInSpec = motionScheme.defaultSpatialSpec<Float>()
+    val scaleOutSpec = motionScheme.fastSpatialSpec<Float>()
+
+    AnimatedContent(
+        targetState = fontStyle,
+        contentAlignment = Alignment.CenterStart,
+        transitionSpec = {
+            (fadeIn(fadeInSpec) + scaleIn(initialScale = 0.94f, animationSpec = scaleInSpec))
+                .togetherWith(
+                    fadeOut(fadeOutSpec) + scaleOut(targetScale = 1.04f, animationSpec = scaleOutSpec)
+                )
+                .using(SizeTransform(clip = false))
+        },
+        modifier = modifier,
+        label = label
+    ) { activeFont ->
+        val style = rememberEntryTitleTextStyle(
+            title = title,
+            fontStyle = activeFont,
+            targetWeight = targetWeight,
+            label = "${label}_wght"
+        )
+        Text(
+            text = title,
+            style = style,
+            color = color,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 private fun EmptyCategoryState(
     category: String,
+    fontStyle: AppFontStyle,
     hasAnyInCategory: Boolean,
     statusFilter: StatusFilter,
     searchQuery: String,
@@ -833,12 +908,22 @@ private fun EmptyCategoryState(
                 modifier = Modifier.size(92.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "記",
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontFamily = KiwiMaruFontFamily
+                    val badgeFont = if (fontStyle == AppFontStyle.KIWI) {
+                        KiwiMaruFontFamily
+                    } else {
+                        WdxlLubrifontFamily
+                    }
+                    ExpressiveIconMorph(
+                        targetState = fontStyle,
+                        label = "empty_badge_font_morph"
+                    ) { _ ->
+                        Text(
+                            text = "記",
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontFamily = badgeFont
+                            )
                         )
-                    )
+                    }
                 }
             }
 
@@ -875,16 +960,37 @@ private fun EmptyCategoryState(
 private fun ThumbZoneFloatingDock(
     isGridLayout: Boolean,
     statusFilter: StatusFilter,
+    fontStyle: AppFontStyle,
     themeMode: AppThemeMode,
     searchOpen: Boolean,
     onToggleSearch: () -> Unit,
     onToggleLayout: () -> Unit,
     onCycleFilter: () -> Unit,
+    onCycleFont: () -> Unit,
     onCycleTheme: () -> Unit,
     onOpenAdd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val iconScaleIn = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+
+    val fontIconScale = remember { Animatable(1f) }
+    val fontIconTilt = remember { Animatable(0f) }
+    var fontInitDone by remember { mutableStateOf(false) }
+    LaunchedEffect(fontStyle) {
+        if (!fontInitDone) {
+            fontInitDone = true
+        } else {
+            launch {
+                fontIconScale.snapTo(1.22f)
+                fontIconScale.animateTo(1f, iconScaleIn)
+            }
+            launch {
+                fontIconTilt.snapTo(-16f)
+                fontIconTilt.animateTo(0f, iconScaleIn)
+            }
+        }
+    }
+
     var previousTheme by remember { mutableStateOf(themeMode) }
     var themeSpinTarget by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(themeMode) {
@@ -917,7 +1023,10 @@ private fun ThumbZoneFloatingDock(
                 }
             }
         ) {
-            IconButton(onClick = onToggleSearch) {
+            IconButton(
+                onClick = onToggleSearch,
+                modifier = Modifier.size(44.dp)
+            ) {
                 ExpressiveIconMorph(
                     targetState = searchOpen,
                     label = "toolbar_search_morph"
@@ -929,7 +1038,10 @@ private fun ThumbZoneFloatingDock(
                 }
             }
 
-            IconButton(onClick = onToggleLayout) {
+            IconButton(
+                onClick = onToggleLayout,
+                modifier = Modifier.size(44.dp)
+            ) {
                 ExpressiveIconMorph(
                     targetState = isGridLayout,
                     label = "toolbar_layout_morph"
@@ -941,7 +1053,10 @@ private fun ThumbZoneFloatingDock(
                 }
             }
 
-            IconButton(onClick = onCycleFilter) {
+            IconButton(
+                onClick = onCycleFilter,
+                modifier = Modifier.size(44.dp)
+            ) {
                 ExpressiveIconMorph(
                     targetState = statusFilter,
                     label = "toolbar_filter_morph"
@@ -958,7 +1073,25 @@ private fun ThumbZoneFloatingDock(
                 }
             }
 
-            IconButton(onClick = onCycleTheme) {
+            IconButton(
+                onClick = onCycleFont,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Translate,
+                    contentDescription = "Cycle font style",
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = fontIconScale.value
+                        scaleY = fontIconScale.value
+                        rotationZ = fontIconTilt.value
+                    }
+                )
+            }
+
+            IconButton(
+                onClick = onCycleTheme,
+                modifier = Modifier.size(44.dp)
+            ) {
                 ExpressiveIconMorph(
                     targetState = themeMode,
                     modifier = Modifier.graphicsLayer { rotationZ = themeSpin },
@@ -983,6 +1116,7 @@ private fun ThumbZoneFloatingDock(
 private fun EntryEditorBottomSheet(
     editingEntry: MediaEntryEntity?,
     defaultCategory: String,
+    fontStyle: AppFontStyle,
     onDismiss: () -> Unit,
     onAdd: (String, String) -> Unit,
     onSaveEdit: (MediaEntryEntity, String, String) -> Unit,
@@ -1043,6 +1177,12 @@ private fun EntryEditorBottomSheet(
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
                 label = { Text("Name") },
+                textStyle = rememberEntryTitleTextStyle(
+                    title = title,
+                    fontStyle = fontStyle,
+                    targetWeight = 540,
+                    label = "editor_title_wght"
+                ),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

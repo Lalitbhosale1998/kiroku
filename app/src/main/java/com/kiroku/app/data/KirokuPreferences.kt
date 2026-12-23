@@ -14,6 +14,7 @@ data class KirokuPrefsSnapshot(
     val selectedCategory: String = MediaCategory.ANIME,
     val statusFilter: StatusFilter = StatusFilter.ALL,
     val themeMode: AppThemeMode = AppThemeMode.AUTO,
+    val fontStyle: AppFontStyle = AppFontStyle.AUTO,
     val isGridLayout: Boolean = false
 )
 
@@ -23,6 +24,7 @@ class KirokuPreferences(private val context: Context) {
         val SELECTED_CATEGORY = stringPreferencesKey("selected_category")
         val STATUS_FILTER = stringPreferencesKey("status_filter")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val FONT_STYLE = stringPreferencesKey("font_style")
         val IS_GRID_LAYOUT = booleanPreferencesKey("is_grid_layout")
     }
 
@@ -33,10 +35,13 @@ class KirokuPreferences(private val context: Context) {
         val filter = runCatching { StatusFilter.valueOf(rawFilter) }.getOrDefault(StatusFilter.ALL)
         val rawTheme = prefs[Keys.THEME_MODE] ?: AppThemeMode.AUTO.name
         val theme = runCatching { AppThemeMode.valueOf(rawTheme) }.getOrDefault(AppThemeMode.AUTO)
+        val rawFont = prefs[Keys.FONT_STYLE] ?: AppFontStyle.AUTO.name
+        val font = runCatching { AppFontStyle.valueOf(rawFont) }.getOrDefault(AppFontStyle.AUTO)
         KirokuPrefsSnapshot(
             selectedCategory = category,
             statusFilter = filter,
             themeMode = theme,
+            fontStyle = font,
             isGridLayout = prefs[Keys.IS_GRID_LAYOUT] ?: false
         )
     }
@@ -51,6 +56,10 @@ class KirokuPreferences(private val context: Context) {
 
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.kirokuDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setFontStyle(style: AppFontStyle) {
+        context.kirokuDataStore.edit { it[Keys.FONT_STYLE] = style.name }
     }
 
     suspend fun setGridLayout(isGrid: Boolean) {

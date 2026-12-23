@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -45,8 +44,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -423,7 +421,6 @@ private fun KirokuScreen(
                         bottomClearance = safeInsets.calculateBottomPadding() + 96.dp
                     )
                 } else if (page.isGridLayout) {
-                    val total = page.visibleEntries.size
                     LazyVerticalStaggeredGrid(
                         columns = StaggeredGridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
@@ -434,21 +431,14 @@ private fun KirokuScreen(
                         verticalItemSpacing = 12.dp,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        itemsIndexed(
+                        staggeredItems(
                             items = page.visibleEntries,
-                            key = { _, entry -> entry.id },
-                            span = { index, _ ->
-                                if (resolveGridRole(index, total) == GridCardRole.GRID_HERO_WIDE) {
-                                    StaggeredGridItemSpan.FullLine
-                                } else {
-                                    StaggeredGridItemSpan.SingleLane
-                                }
-                            }
-                        ) { index, entry ->
+                            key = { it.id }
+                        ) { entry ->
                             MediaEntryCard(
                                 entry = entry,
                                 fontStyle = uiState.fontStyle,
-                                role = resolveGridRole(index, total),
+                                isGrid = true,
                                 onToggleDone = { onToggleDone(entry) },
                                 onLongPress = { onOpenEdit(entry) },
                                 modifier = Modifier.animateItem()
@@ -471,7 +461,7 @@ private fun KirokuScreen(
                             MediaEntryCard(
                                 entry = entry,
                                 fontStyle = uiState.fontStyle,
-                                role = GridCardRole.LIST_ROW,
+                                isGrid = false,
                                 onToggleDone = { onToggleDone(entry) },
                                 onLongPress = { onOpenEdit(entry) },
                                 modifier = Modifier.animateItem()
@@ -731,25 +721,6 @@ private fun CategoryButtonGroup(
     }
 }
 
-private enum class GridCardRole {
-    LIST_ROW,
-    GRID_HERO_WIDE,
-    GRID_TALL_LEAF,
-    GRID_COMPACT_PILL,
-    GRID_MEDIUM_SOFT
-}
-
-private fun resolveGridRole(index: Int, totalCount: Int): GridCardRole {
-    if (totalCount <= 1) return GridCardRole.GRID_HERO_WIDE
-    if (totalCount >= 3 && index % 4 == 0) return GridCardRole.GRID_HERO_WIDE
-    val pos = if (totalCount >= 3) index % 4 else index + 1
-    return when (pos) {
-        1 -> GridCardRole.GRID_TALL_LEAF
-        2 -> GridCardRole.GRID_COMPACT_PILL
-        else -> GridCardRole.GRID_MEDIUM_SOFT
-    }
-}
-
 @Composable
 private fun categoryWatermarkShape(category: String) = when (category) {
     MediaCategory.SERIES -> MaterialShapes.SoftBurst.toShape()
@@ -761,7 +732,7 @@ private fun categoryWatermarkShape(category: String) = when (category) {
 private fun MediaEntryCard(
     entry: MediaEntryEntity,
     fontStyle: AppFontStyle,
-    role: GridCardRole,
+    isGrid: Boolean,
     onToggleDone: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
@@ -775,57 +746,36 @@ private fun MediaEntryCard(
         animationSpec = motionScheme.fastSpatialSpec(),
         label = "entry_press_scale"
     )
-
-    val (targetTL, targetTR, targetBR, targetBL) = when (role) {
-        GridCardRole.GRID_HERO_WIDE -> {
-            val r = if (entry.isDone) 36.dp else 28.dp
-            listOf(r, r, r, r)
-        }
-        GridCardRole.GRID_TALL_LEAF -> {
-            val big = if (entry.isDone) 38.dp else 34.dp
-            val small = if (entry.isDone) 22.dp else 14.dp
-            listOf(big, small, big, small)
-        }
-        GridCardRole.GRID_COMPACT_PILL -> {
-            val r = if (entry.isDone) 42.dp else 36.dp
-            listOf(r, r, r, r)
-        }
-        GridCardRole.GRID_MEDIUM_SOFT -> {
-            val big = if (entry.isDone) 36.dp else 32.dp
-            val small = if (entry.isDone) 22.dp else 14.dp
-            listOf(small, big, small, big)
-        }
-        GridCardRole.LIST_ROW -> {
-            val r = if (entry.isDone) 32.dp else 22.dp
-            listOf(r, r, r, r)
-        }
-    }
-    val topStart by animateDpAsState(targetTL, motionScheme.defaultSpatialSpec(), label = "c_tl")
-    val topEnd by animateDpAsState(targetTR, motionScheme.defaultSpatialSpec(), label = "c_tr")
-    val bottomEnd by animateDpAsState(targetBR, motionScheme.defaultSpatialSpec(), label = "c_br")
-    val bottomStart by animateDpAsState(targetBL, motionScheme.defaultSpatialSpec(), label = "c_bl")
-
-    val containerColor by animateColorAsState(
+    val cornerRadius by animateDpAsState(
         targetValue = when {
-            entry.isDone -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
-            role == GridCardRole.GRID_HERO_WIDE -> MaterialTheme.colorScheme.surfaceContainerHighest
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            entry.isDone -> 32.dp
+            isGrid -> 26.dp
+            else -> 22.dp
+        },
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "entry_corner_morph"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (entry.isDone) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "entry_bg_color"
     )
     val borderColor by animateColorAsState(
         targetValue = if (entry.isDone) {
-            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
         } else {
-            Color.Transparent
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
         },
         animationSpec = motionScheme.defaultEffectsSpec(),
         label = "entry_border_color"
     )
     val titleColor by animateColorAsState(
         targetValue = if (entry.isDone) {
-            MaterialTheme.colorScheme.onTertiaryContainer
+            MaterialTheme.colorScheme.onSurfaceVariant
         } else {
             MaterialTheme.colorScheme.onSurface
         },
@@ -855,61 +805,45 @@ private fun MediaEntryCard(
 
     val seasonValue = entry.season?.takeIf { it > 0 && entry.category != MediaCategory.GAME }
 
-    val doneIndicator: @Composable () -> Unit = {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+    val checkmarkControl: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier.size(32.dp),
+            contentAlignment = Alignment.Center
         ) {
-            if (seasonValue != null) {
-                SeasonPill(
-                    season = seasonValue,
-                    isDone = entry.isDone
-                )
-            }
-            Box(
-                modifier = Modifier.size(34.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                DoneShapeBurst(
-                    triggerCount = burstTrigger,
-                    modifier = Modifier.requiredSize(72.dp)
-                )
-                ExpressiveIconMorph(
-                    targetState = entry.isDone,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = iconPop.value
-                        scaleY = iconPop.value
+            DoneShapeBurst(
+                triggerCount = burstTrigger,
+                modifier = Modifier.requiredSize(72.dp)
+            )
+            ExpressiveIconMorph(
+                targetState = entry.isDone,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = iconPop.value
+                    scaleY = iconPop.value
+                },
+                label = "entry_done_icon_${entry.id}"
+            ) { done ->
+                Icon(
+                    imageVector = if (done) {
+                        Icons.Rounded.CheckCircle
+                    } else {
+                        Icons.Rounded.RadioButtonUnchecked
                     },
-                    label = "entry_done_icon_${entry.id}"
-                ) { done ->
-                    Icon(
-                        imageVector = if (done) {
-                            Icons.Rounded.CheckCircle
-                        } else {
-                            Icons.Rounded.RadioButtonUnchecked
-                        },
-                        contentDescription = if (done) "Done" else "Not done",
-                        tint = if (done) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        },
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                    contentDescription = if (done) "Done" else "Not done",
+                    tint = if (done) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
+                    },
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
     }
 
     Surface(
-        shape = RoundedCornerShape(
-            topStart = topStart,
-            topEnd = topEnd,
-            bottomEnd = bottomEnd,
-            bottomStart = bottomStart
-        ),
+        shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
-        border = BorderStroke(1.25.dp, borderColor),
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -925,120 +859,73 @@ private fun MediaEntryCard(
         )
         val targetWeight = when {
             isPressed -> 780
-            entry.isDone -> 640
-            role == GridCardRole.GRID_HERO_WIDE || role == GridCardRole.GRID_TALL_LEAF -> 580
-            else -> 500
+            entry.isDone -> 500
+            else -> 600
         }
 
-        when (role) {
-            GridCardRole.LIST_ROW -> {
+        if (isGrid) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(clickModifier)
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AnimatedEntryTitle(
+                    title = entry.title,
+                    japaneseTitle = entry.japaneseTitle,
+                    fontStyle = fontStyle,
+                    targetWeight = targetWeight,
+                    baseFontSizeSp = 17f,
+                    color = titleColor,
+                    maxLines = 5,
+                    label = "entry_title_${entry.id}"
+                )
+
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(clickModifier)
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AnimatedEntryTitle(
-                        title = entry.title,
-                        japaneseTitle = entry.japaneseTitle,
-                        fontStyle = fontStyle,
-                        targetWeight = targetWeight,
-                        baseFontSizeSp = 17.5f,
-                        color = titleColor,
-                        maxLines = 5,
-                        label = "entry_title_${entry.id}",
-                        modifier = Modifier.weight(1f)
-                    )
-                    doneIndicator()
-                }
-            }
-            GridCardRole.GRID_HERO_WIDE -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 96.dp)
-                        .then(clickModifier)
-                ) {
-                    Surface(
-                        shape = categoryWatermarkShape(entry.category),
-                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f),
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = 10.dp)
-                            .size(58.dp)
-                    ) {}
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.Center)
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AnimatedEntryTitle(
-                            title = entry.title,
-                            japaneseTitle = entry.japaneseTitle,
-                            fontStyle = fontStyle,
-                            targetWeight = targetWeight,
-                            baseFontSizeSp = 19.5f,
-                            color = titleColor,
-                            maxLines = 5,
-                            label = "entry_title_${entry.id}",
-                            modifier = Modifier.weight(1f)
+                    if (seasonValue != null) {
+                        SeasonPill(
+                            season = seasonValue,
+                            isDone = entry.isDone
                         )
-                        doneIndicator()
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
                     }
+                    checkmarkControl()
                 }
             }
-            GridCardRole.GRID_TALL_LEAF,
-            GridCardRole.GRID_COMPACT_PILL,
-            GridCardRole.GRID_MEDIUM_SOFT -> {
-                val (minH, titleSizeSp) = when (role) {
-                    GridCardRole.GRID_TALL_LEAF -> 168.dp to 20f
-                    GridCardRole.GRID_MEDIUM_SOFT -> 132.dp to 17.5f
-                    else -> 90.dp to 16f
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = minH)
-                        .then(clickModifier)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (role == GridCardRole.GRID_TALL_LEAF) {
-                            Surface(
-                                shape = categoryWatermarkShape(entry.category),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                modifier = Modifier.size(44.dp)
-                            ) {}
-                        } else {
-                            Spacer(modifier = Modifier.width(1.dp))
-                        }
-                        doneIndicator()
-                    }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(clickModifier)
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AnimatedEntryTitle(
+                    title = entry.title,
+                    japaneseTitle = entry.japaneseTitle,
+                    fontStyle = fontStyle,
+                    targetWeight = targetWeight,
+                    baseFontSizeSp = 17.5f,
+                    color = titleColor,
+                    maxLines = 5,
+                    label = "entry_title_${entry.id}",
+                    modifier = Modifier.weight(1f)
+                )
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    AnimatedEntryTitle(
-                        title = entry.title,
-                        japaneseTitle = entry.japaneseTitle,
-                        fontStyle = fontStyle,
-                        targetWeight = targetWeight,
-                        baseFontSizeSp = titleSizeSp,
-                        color = titleColor,
-                        maxLines = 5,
-                        label = "entry_title_${entry.id}"
+                if (seasonValue != null) {
+                    SeasonPill(
+                        season = seasonValue,
+                        isDone = entry.isDone
                     )
                 }
+                checkmarkControl()
             }
         }
     }
@@ -1053,12 +940,12 @@ private fun SeasonPill(
     Surface(
         shape = CircleShape,
         color = if (isDone) {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+            MaterialTheme.colorScheme.surfaceContainerHigh
         } else {
             MaterialTheme.colorScheme.secondaryContainer
         },
         contentColor = if (isDone) {
-            MaterialTheme.colorScheme.onSurface
+            MaterialTheme.colorScheme.onSurfaceVariant
         } else {
             MaterialTheme.colorScheme.onSecondaryContainer
         },

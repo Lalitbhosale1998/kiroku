@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.kirokuDataStore by preferencesDataStore(name = "kiroku_prefs")
@@ -26,6 +27,7 @@ class KirokuPreferences(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val FONT_STYLE = stringPreferencesKey("font_style")
         val IS_GRID_LAYOUT = booleanPreferencesKey("is_grid_layout")
+        val INITIAL_ANIME_SEEDED = booleanPreferencesKey("initial_anime_seeded")
     }
 
     val prefsFlow: Flow<KirokuPrefsSnapshot> = context.kirokuDataStore.data.map { prefs ->
@@ -64,5 +66,13 @@ class KirokuPreferences(private val context: Context) {
 
     suspend fun setGridLayout(isGrid: Boolean) {
         context.kirokuDataStore.edit { it[Keys.IS_GRID_LAYOUT] = isGrid }
+    }
+
+    suspend fun isInitialAnimeSeeded(): Boolean {
+        return context.kirokuDataStore.data.first()[Keys.INITIAL_ANIME_SEEDED] ?: false
+    }
+
+    suspend fun setInitialAnimeSeeded(seeded: Boolean) {
+        context.kirokuDataStore.edit { it[Keys.INITIAL_ANIME_SEEDED] = seeded }
     }
 }

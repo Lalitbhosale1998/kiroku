@@ -11,21 +11,18 @@ import com.kiroku.app.data.KirokuRepository
 import com.kiroku.app.data.MediaCategory
 import com.kiroku.app.data.MediaEntryEntity
 import com.kiroku.app.data.StatusFilter
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class KirokuViewModel(application: Application) : AndroidViewModel(application) {
 
     private val preferences = KirokuPreferences(application)
     private val repository = KirokuRepository(
+        context = application,
         dao = KirokuDatabase.getInstance(application).mediaDao(),
         preferences = preferences
     )
@@ -33,56 +30,61 @@ class KirokuViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(KirokuUiState())
     val uiState: StateFlow<KirokuUiState> = _uiState.asStateFlow()
 
+    @Volatile
+    private var initialSeedCompleted = false
+
     init {
-        observePreferences()
-        observeEntries()
+        viewModelScope.launch {
+            repository.seedInitialAnimeIfNeeded()
+            initialSeedCompleted = true
+        }
+        observeState()
     }
 
-    private fun observePreferences() {
+    private fun observeState() {
         viewModelScope.launch {
-            preferences.prefsFlow.collect { prefs ->
+            combine(
+                preferences.prefsFlow,
+                repository.observeAll()
+            ) { prefs, allEntries ->
+                prefs to allEntries
+            }.collect { (prefs, allEntries) ->
                 _uiState.update { state ->
-                    val direction = if (state.selectedCategory == prefs.selectedCategory) {
+                    val category = prefs.selectedCategory
+                    val categoryItems = allEntries.filter { it.category == category }
+                    val direction = if (state.selectedCategory == category) {
                         state.categoryNavDirection
-                    } else if (MediaCategory.ordinal(prefs.selectedCategory) >= MediaCategory.ordinal(state.selectedCategory)) {
+                    } else if (MediaCategory.ordinal(category) >= MediaCategory.ordinal(state.selectedCategory)) {
                         1
                     } else {
                         -1
                     }
+                    val sameCategory = state.loadedCategory == category
+                    val hadItemsInCategory = state.entries.isNotEmpty()
+                    val prevComplete = sameCategory && hadItemsInCategory && state.doneCount == state.totalCount
+                    val nextComplete = categoryItems.isNotEmpty() && categoryItems.all { it.isDone }
+                    val celebrateIncrement = if (
+                        initialSeedCompleted &&
+                        sameCategory &&
+                        hadItemsInCategory &&
+                        !prevComplete &&
+                        nextComplete
+                    ) 1 else 0
+
                     state.copy(
-                        selectedCategory = prefs.selectedCategory,
+                        selectedCategory = category,
+                        loadedCategory = category,
                         categoryNavDirection = direction,
+                        allEntries = allEntries,
+                        entries = categoryItems,
                         statusFilter = prefs.statusFilter,
                         themeMode = prefs.themeMode,
                         fontStyle = prefs.fontStyle,
-                        isGridLayout = prefs.isGridLayout
+                        isGridLayout = prefs.isGridLayout,
+                        tabCelebrationCount = state.tabCelebrationCount + celebrateIncrement
                     )
                 }
             }
-        }
-    }
-
-    private fun observeEntries() {
-        viewModelScope.launch {
-            preferences.prefsFlow
-                .map { it.selectedCategory }
-                .distinctUntilChanged()
-                .flatMapLatest { category ->
-                    repository.observeCategory(category).map { items -> category to items }
-                }
-                .collect { (category, items) ->
-                    _uiState.update { state ->
-                        val sameCategory = state.loadedCategory == category
-                        val prevComplete = sameCategory && state.totalCount > 0 && state.doneCount == state.totalCount
-                        val nextComplete = items.isNotEmpty() && items.all { it.isDone }
-                        val celebrateIncrement = if (sameCategory && !prevComplete && nextComplete) 1 else 0
-                        state.copy(
-                            loadedCategory = category,
-                            entries = items,
-                            tabCelebrationCount = state.tabCelebrationCount + celebrateIncrement
-                        )
-                    }
-                }
         }
     }
 

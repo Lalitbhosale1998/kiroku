@@ -78,13 +78,109 @@ public class MediaDao_Impl(
     _result
   }
 
+  public override suspend fun insertAll(entries: List<MediaEntryEntity>): Unit = performSuspending(__db, false, true) { _connection ->
+    __insertAdapterOfMediaEntryEntity.insert(_connection, entries)
+  }
+
   public override suspend fun update(entry: MediaEntryEntity): Unit = performSuspending(__db, false, true) { _connection ->
     __updateAdapterOfMediaEntryEntity.handle(_connection, entry)
+  }
+
+  public override fun observeAll(): Flow<List<MediaEntryEntity>> {
+    val _sql: String = "SELECT * FROM media_entries ORDER BY isDone ASC, createdAt DESC"
+    return createFlow(__db, false, arrayOf("media_entries")) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        val _columnIndexOfId: Int = getColumnIndexOrThrow(_stmt, "id")
+        val _columnIndexOfTitle: Int = getColumnIndexOrThrow(_stmt, "title")
+        val _columnIndexOfJapaneseTitle: Int = getColumnIndexOrThrow(_stmt, "japaneseTitle")
+        val _columnIndexOfSeason: Int = getColumnIndexOrThrow(_stmt, "season")
+        val _columnIndexOfCategory: Int = getColumnIndexOrThrow(_stmt, "category")
+        val _columnIndexOfIsDone: Int = getColumnIndexOrThrow(_stmt, "isDone")
+        val _columnIndexOfCreatedAt: Int = getColumnIndexOrThrow(_stmt, "createdAt")
+        val _result: MutableList<MediaEntryEntity> = mutableListOf()
+        while (_stmt.step()) {
+          val _item: MediaEntryEntity
+          val _tmpId: Long
+          _tmpId = _stmt.getLong(_columnIndexOfId)
+          val _tmpTitle: String
+          _tmpTitle = _stmt.getText(_columnIndexOfTitle)
+          val _tmpJapaneseTitle: String
+          _tmpJapaneseTitle = _stmt.getText(_columnIndexOfJapaneseTitle)
+          val _tmpSeason: Int?
+          if (_stmt.isNull(_columnIndexOfSeason)) {
+            _tmpSeason = null
+          } else {
+            _tmpSeason = _stmt.getLong(_columnIndexOfSeason).toInt()
+          }
+          val _tmpCategory: String
+          _tmpCategory = _stmt.getText(_columnIndexOfCategory)
+          val _tmpIsDone: Boolean
+          val _tmp: Int
+          _tmp = _stmt.getLong(_columnIndexOfIsDone).toInt()
+          _tmpIsDone = _tmp != 0
+          val _tmpCreatedAt: Long
+          _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
+          _item = MediaEntryEntity(_tmpId,_tmpTitle,_tmpJapaneseTitle,_tmpSeason,_tmpCategory,_tmpIsDone,_tmpCreatedAt)
+          _result.add(_item)
+        }
+        _result
+      } finally {
+        _stmt.close()
+      }
+    }
   }
 
   public override fun observeByCategory(category: String): Flow<List<MediaEntryEntity>> {
     val _sql: String = "SELECT * FROM media_entries WHERE category = ? ORDER BY isDone ASC, createdAt DESC"
     return createFlow(__db, false, arrayOf("media_entries")) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        _stmt.bindText(_argIndex, category)
+        val _columnIndexOfId: Int = getColumnIndexOrThrow(_stmt, "id")
+        val _columnIndexOfTitle: Int = getColumnIndexOrThrow(_stmt, "title")
+        val _columnIndexOfJapaneseTitle: Int = getColumnIndexOrThrow(_stmt, "japaneseTitle")
+        val _columnIndexOfSeason: Int = getColumnIndexOrThrow(_stmt, "season")
+        val _columnIndexOfCategory: Int = getColumnIndexOrThrow(_stmt, "category")
+        val _columnIndexOfIsDone: Int = getColumnIndexOrThrow(_stmt, "isDone")
+        val _columnIndexOfCreatedAt: Int = getColumnIndexOrThrow(_stmt, "createdAt")
+        val _result: MutableList<MediaEntryEntity> = mutableListOf()
+        while (_stmt.step()) {
+          val _item: MediaEntryEntity
+          val _tmpId: Long
+          _tmpId = _stmt.getLong(_columnIndexOfId)
+          val _tmpTitle: String
+          _tmpTitle = _stmt.getText(_columnIndexOfTitle)
+          val _tmpJapaneseTitle: String
+          _tmpJapaneseTitle = _stmt.getText(_columnIndexOfJapaneseTitle)
+          val _tmpSeason: Int?
+          if (_stmt.isNull(_columnIndexOfSeason)) {
+            _tmpSeason = null
+          } else {
+            _tmpSeason = _stmt.getLong(_columnIndexOfSeason).toInt()
+          }
+          val _tmpCategory: String
+          _tmpCategory = _stmt.getText(_columnIndexOfCategory)
+          val _tmpIsDone: Boolean
+          val _tmp: Int
+          _tmp = _stmt.getLong(_columnIndexOfIsDone).toInt()
+          _tmpIsDone = _tmp != 0
+          val _tmpCreatedAt: Long
+          _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
+          _item = MediaEntryEntity(_tmpId,_tmpTitle,_tmpJapaneseTitle,_tmpSeason,_tmpCategory,_tmpIsDone,_tmpCreatedAt)
+          _result.add(_item)
+        }
+        _result
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
+  public override suspend fun getByCategory(category: String): List<MediaEntryEntity> {
+    val _sql: String = "SELECT * FROM media_entries WHERE category = ?"
+    return performSuspending(__db, true, false) { _connection ->
       val _stmt: SQLiteStatement = _connection.prepare(_sql)
       try {
         var _argIndex: Int = 1

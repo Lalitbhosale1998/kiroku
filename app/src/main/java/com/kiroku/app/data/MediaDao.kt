@@ -10,11 +10,20 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface MediaDao {
 
+    @Query("SELECT * FROM media_entries ORDER BY isDone ASC, createdAt DESC")
+    fun observeAll(): Flow<List<MediaEntryEntity>>
+
     @Query("SELECT * FROM media_entries WHERE category = :category ORDER BY isDone ASC, createdAt DESC")
     fun observeByCategory(category: String): Flow<List<MediaEntryEntity>>
 
+    @Query("SELECT * FROM media_entries WHERE category = :category")
+    suspend fun getByCategory(category: String): List<MediaEntryEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entry: MediaEntryEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entries: List<MediaEntryEntity>)
 
     @Update
     suspend fun update(entry: MediaEntryEntity)

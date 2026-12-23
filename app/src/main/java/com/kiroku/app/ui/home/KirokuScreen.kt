@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Remove
@@ -120,6 +121,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kiroku.app.data.AppFontStyle
@@ -172,17 +174,29 @@ fun KirokuRoute(
         }
     }
 
+    val searchBackProgress = remember { Animatable(0f) }
+    val backCancelSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+
+    LaunchedEffect(uiState.searchOpen) {
+        if (uiState.searchOpen) {
+            searchBackProgress.snapTo(0f)
+        }
+    }
+
     PredictiveBackHandler(enabled = uiState.searchOpen) { backEvents ->
         try {
-            backEvents.collect { }
+            backEvents.collect { event ->
+                searchBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
             viewModel.closeSearch()
         } catch (_: CancellationException) {
-            // Cancelled predictive back gesture
+            searchBackProgress.animateTo(0f, animationSpec = backCancelSpec)
         }
     }
 
     KirokuScreen(
         uiState = uiState,
+        searchBackProgress = searchBackProgress.value,
         onSelectCategory = { category ->
             haptics.tap()
             viewModel.selectCategory(category)
@@ -241,6 +255,7 @@ fun KirokuRoute(
 @Composable
 private fun KirokuScreen(
     uiState: KirokuUiState,
+    searchBackProgress: Float,
     onSelectCategory: (String) -> Unit,
     onToggleDone: (MediaEntryEntity) -> Unit,
     onOpenAdd: () -> Unit,
@@ -334,6 +349,14 @@ private fun KirokuScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp)
+                        .graphicsLayer {
+                            val p = searchBackProgress.coerceIn(0f, 1f)
+                            val scale = lerp(1f, 0.88f, p)
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = -p * 18.dp.toPx()
+                            alpha = lerp(1f, 0.35f, p)
+                        }
                         .focusRequester(searchFocusRequester)
                 )
             }
@@ -484,6 +507,7 @@ private fun KirokuScreen(
         if (uiState.addSheetOpen || editing != null) {
             EntryEditorBottomSheet(
                 editingEntry = editing,
+                allEntries = uiState.allEntries,
                 defaultCategory = uiState.selectedCategory,
                 fontStyle = uiState.fontStyle,
                 onDismiss = onDismissEditor,
@@ -1377,6 +1401,7 @@ private fun ThumbZoneFloatingDock(
 @Composable
 private fun EntryEditorBottomSheet(
     editingEntry: MediaEntryEntity?,
+    allEntries: List<MediaEntryEntity>,
     defaultCategory: String,
     fontStyle: AppFontStyle,
     onDismiss: () -> Unit,
@@ -1405,8 +1430,19 @@ private fun EntryEditorBottomSheet(
         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         focusedBorderColor = MaterialTheme.colorScheme.tertiary,
-        unfocusedBorderColor = Color.Transparent
+        unfocusedBorderColor = Color.Transparent,
+        errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+        errorBorderColor = MaterialTheme.colorScheme.error
     )
+
+    val resolvedSeason = if (category == MediaCategory.GAME) null else season?.takeIf { it > 0 }
+    val normalizedTitle = title.trim()
+    val isDuplicate = normalizedTitle.isNotEmpty() && allEntries.any { existing ->
+        existing.id != editingEntry?.id &&
+            existing.category == category &&
+            existing.season == resolvedSeason &&
+            existing.title.trim().equals(normalizedTitle, ignoreCase = true)
+    }
 
     LaunchedEffect(editingEntry?.id) {
         delay(100L)
@@ -1414,8 +1450,7 @@ private fun EntryEditorBottomSheet(
     }
 
     val submit: () -> Unit = {
-        if (title.isNotBlank()) {
-            val resolvedSeason = if (category == MediaCategory.GAME) null else season
+        if (title.isNotBlank() && !isDuplicate) {
             if (editingEntry != null) {
                 onSaveEdit(editingEntry, title, japaneseTitle, resolvedSeason, category)
             } else {
@@ -1452,6 +1487,7 @@ private fun EntryEditorBottomSheet(
                 value = title,
                 onValueChange = { title = it },
                 singleLine = true,
+                isError = isDuplicate,
                 shape = MaterialTheme.shapes.large,
                 label = { Text("Name") },
                 textStyle = rememberEntryTitleTextStyle(
@@ -1469,6 +1505,37 @@ private fun EntryEditorBottomSheet(
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
             )
+
+            AnimatedVisibility(
+                visible = isDuplicate,
+                enter = fadeIn(motionScheme.defaultEffectsSpec()) +
+                    slideInVertically(motionScheme.defaultSpatialSpec()) { -it / 3 },
+                exit = fadeOut(motionScheme.fastEffectsSpec()) +
+                    slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 3 }
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        val seasonSuffix = if (resolvedSeason != null) " · S$resolvedSeason" else ""
+                        Text(
+                            text = "Already in ${MediaCategory.label(category)}$seasonSuffix",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = japaneseTitle,
@@ -1539,7 +1606,7 @@ private fun EntryEditorBottomSheet(
 
                 Button(
                     onClick = submit,
-                    enabled = title.isNotBlank(),
+                    enabled = title.isNotBlank() && !isDuplicate,
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier
                         .weight(1f)

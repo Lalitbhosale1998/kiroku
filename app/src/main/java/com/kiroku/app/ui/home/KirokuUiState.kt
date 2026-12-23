@@ -10,6 +10,7 @@ data class KirokuUiState(
     val selectedCategory: String = MediaCategory.ANIME,
     val loadedCategory: String = "",
     val categoryNavDirection: Int = 1,
+    val allEntries: List<MediaEntryEntity> = emptyList(),
     val entries: List<MediaEntryEntity> = emptyList(),
     val statusFilter: StatusFilter = StatusFilter.ALL,
     val themeMode: AppThemeMode = AppThemeMode.AUTO,

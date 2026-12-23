@@ -45,6 +45,21 @@ private val DoneBurstSpecs = listOf(
     BurstParticleSpec(MaterialShapes.Diamond, angleDeg = 178f, distanceDp = 36.dp, sizeDp = 9.dp, spinDeg = 120f, colorRole = 0, delayFraction = 0.03f)
 )
 
+private val TabCompleteBurstSpecs = listOf(
+    BurstParticleSpec(MaterialShapes.Sunny, angleDeg = -170f, distanceDp = 76.dp, sizeDp = 13.dp, spinDeg = -110f, colorRole = 0, delayFraction = 0.00f),
+    BurstParticleSpec(MaterialShapes.Cookie9Sided, angleDeg = -148f, distanceDp = 64.dp, sizeDp = 11.dp, spinDeg = 95f, colorRole = 1, delayFraction = 0.03f),
+    BurstParticleSpec(MaterialShapes.SoftBurst, angleDeg = -124f, distanceDp = 52.dp, sizeDp = 13.dp, spinDeg = -85f, colorRole = 2, delayFraction = 0.02f),
+    BurstParticleSpec(MaterialShapes.Flower, angleDeg = -90f, distanceDp = 44.dp, sizeDp = 12.dp, spinDeg = 105f, colorRole = 0, delayFraction = 0.04f),
+    BurstParticleSpec(MaterialShapes.VerySunny, angleDeg = -48f, distanceDp = 48.dp, sizeDp = 11.dp, spinDeg = -95f, colorRole = 1, delayFraction = 0.02f),
+    BurstParticleSpec(MaterialShapes.Heart, angleDeg = -12f, distanceDp = 54.dp, sizeDp = 11.dp, spinDeg = 60f, colorRole = 0, delayFraction = 0.05f),
+    BurstParticleSpec(MaterialShapes.Burst, angleDeg = 14f, distanceDp = 56.dp, sizeDp = 12.dp, spinDeg = 95f, colorRole = 2, delayFraction = 0.03f),
+    BurstParticleSpec(MaterialShapes.Clover4Leaf, angleDeg = 50f, distanceDp = 54.dp, sizeDp = 11.dp, spinDeg = -100f, colorRole = 1, delayFraction = 0.04f),
+    BurstParticleSpec(MaterialShapes.Cookie6Sided, angleDeg = 88f, distanceDp = 48.dp, sizeDp = 12.dp, spinDeg = 110f, colorRole = 0, delayFraction = 0.02f),
+    BurstParticleSpec(MaterialShapes.Diamond, angleDeg = 122f, distanceDp = 58.dp, sizeDp = 11.dp, spinDeg = 125f, colorRole = 2, delayFraction = 0.03f),
+    BurstParticleSpec(MaterialShapes.Gem, angleDeg = 148f, distanceDp = 70.dp, sizeDp = 10.dp, spinDeg = -120f, colorRole = 1, delayFraction = 0.05f),
+    BurstParticleSpec(MaterialShapes.Sunny, angleDeg = 170f, distanceDp = 82.dp, sizeDp = 13.dp, spinDeg = 100f, colorRole = 0, delayFraction = 0.01f)
+)
+
 private fun RoundedPolygon.toCenteredComposePath(): Path {
     val androidPath = android.graphics.Path()
     toPath(path = androidPath)
@@ -64,14 +79,48 @@ fun DoneShapeBurst(
     triggerCount: Int,
     modifier: Modifier = Modifier
 ) {
+    ShapeBurstCanvas(
+        triggerCount = triggerCount,
+        specs = DoneBurstSpecs,
+        haloRadiusStart = 16.dp,
+        haloRadiusExpand = 34.dp,
+        gravityDrop = 0.dp,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun TabCompletionBurst(
+    triggerCount: Int,
+    modifier: Modifier = Modifier
+) {
+    ShapeBurstCanvas(
+        triggerCount = triggerCount,
+        specs = TabCompleteBurstSpecs,
+        haloRadiusStart = 28.dp,
+        haloRadiusExpand = 66.dp,
+        gravityDrop = 10.dp,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun ShapeBurstCanvas(
+    triggerCount: Int,
+    specs: List<BurstParticleSpec>,
+    haloRadiusStart: Dp,
+    haloRadiusExpand: Dp,
+    gravityDrop: Dp,
+    modifier: Modifier = Modifier
+) {
     val travelProgress = remember { Animatable(0f) }
     val burstAlpha = remember { Animatable(0f) }
     val motionScheme = MaterialTheme.motionScheme
     val spatialSpec = motionScheme.slowSpatialSpec<Float>()
     val fadeSpec = motionScheme.slowEffectsSpec<Float>()
 
-    val particlePaths = remember {
-        DoneBurstSpecs.map { it.shape.toCenteredComposePath() }
+    val particlePaths = remember(specs) {
+        specs.map { it.shape.toCenteredComposePath() }
     }
     val haloPath = remember { MaterialShapes.SoftBurst.toCenteredComposePath() }
 
@@ -101,7 +150,7 @@ fun DoneShapeBurst(
         val originX = size.width / 2f
         val originY = size.height / 2f
 
-        val haloScale = 16.dp.toPx() + 34.dp.toPx() * travel.coerceAtLeast(0f)
+        val haloScale = haloRadiusStart.toPx() + haloRadiusExpand.toPx() * travel.coerceAtLeast(0f)
         val haloAlpha = (alphaMaster * 0.45f).coerceIn(0f, 1f)
         if (haloAlpha > 0.01f) {
             withTransform({
@@ -120,7 +169,7 @@ fun DoneShapeBurst(
             }
         }
 
-        DoneBurstSpecs.forEachIndexed { index, spec ->
+        specs.forEachIndexed { index, spec ->
             val localT = ((travel - spec.delayFraction) / (1f - spec.delayFraction))
                 .coerceAtLeast(0f)
             if (localT <= 0.005f) return@forEachIndexed
@@ -128,7 +177,7 @@ fun DoneShapeBurst(
             val rad = spec.angleDeg * (PI.toFloat() / 180f)
             val distPx = spec.distanceDp.toPx() * localT
             val px = originX + cos(rad) * distPx
-            val py = originY + sin(rad) * distPx
+            val py = originY + sin(rad) * distPx + gravityDrop.toPx() * (localT * localT)
 
             val popEnvelope = if (localT < 0.25f) {
                 (localT / 0.25f) * 1.15f

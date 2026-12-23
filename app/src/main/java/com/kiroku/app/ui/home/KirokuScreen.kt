@@ -129,6 +129,7 @@ import com.kiroku.app.data.MediaEntryEntity
 import com.kiroku.app.data.StatusFilter
 import com.kiroku.app.ui.components.DoneShapeBurst
 import com.kiroku.app.ui.components.ExpressiveBackdrop
+import com.kiroku.app.ui.components.TabCompletionBurst
 import com.kiroku.app.ui.components.rememberPixelHaptics
 import com.kiroku.app.ui.theme.JapaneseLocale
 import com.kiroku.app.ui.theme.KiwiMaruFontFamily
@@ -160,6 +161,14 @@ fun KirokuRoute(
         if (uiState.statusNotice != null) {
             delay(2200L)
             viewModel.clearStatusNotice()
+        }
+    }
+
+    var lastCelebrated by remember { mutableIntStateOf(uiState.tabCelebrationCount) }
+    LaunchedEffect(uiState.tabCelebrationCount) {
+        if (uiState.tabCelebrationCount > lastCelebrated) {
+            lastCelebrated = uiState.tabCelebrationCount
+            haptics.tabComplete()
         }
     }
 
@@ -275,6 +284,7 @@ private fun KirokuScreen(
                 progress = uiState.progressFraction,
                 doneCount = uiState.doneCount,
                 totalCount = uiState.totalCount,
+                celebrationCount = uiState.tabCelebrationCount,
                 selectedCategory = uiState.selectedCategory,
                 statusNotice = uiState.statusNotice,
                 onSelectCategory = onSelectCategory
@@ -490,15 +500,64 @@ private fun TopWavyHeader(
     progress: Float,
     doneCount: Int,
     totalCount: Int,
+    celebrationCount: Int,
     selectedCategory: String,
     statusNotice: String?,
     onSelectCategory: (String) -> Unit
 ) {
+    val motionScheme = MaterialTheme.motionScheme
+    val isComplete = totalCount > 0 && doneCount == totalCount
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        animationSpec = motionScheme.defaultEffectsSpec(),
         label = "category_progress"
     )
+    val progressColor by animateColorAsState(
+        targetValue = if (isComplete) {
+            MaterialTheme.colorScheme.tertiary
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "category_progress_color"
+    )
+    val counterBg by animateColorAsState(
+        targetValue = if (isComplete) {
+            MaterialTheme.colorScheme.tertiaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "counter_bg_color"
+    )
+    val counterFg by animateColorAsState(
+        targetValue = if (isComplete) {
+            MaterialTheme.colorScheme.onTertiaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "counter_fg_color"
+    )
+
+    val badgeFadeIn = motionScheme.defaultEffectsSpec<Float>()
+    val badgeFadeOut = motionScheme.fastEffectsSpec<Float>()
+    val badgeScaleIn = motionScheme.defaultSpatialSpec<Float>()
+    val badgeScaleOut = motionScheme.fastSpatialSpec<Float>()
+
+    var handledCelebration by remember { mutableIntStateOf(celebrationCount) }
+    var burstTrigger by remember { mutableIntStateOf(0) }
+    val badgePopScale = remember { Animatable(1f) }
+    LaunchedEffect(celebrationCount) {
+        if (celebrationCount > handledCelebration) {
+            handledCelebration = celebrationCount
+            burstTrigger++
+            launch {
+                badgePopScale.snapTo(1.20f)
+                badgePopScale.animateTo(1f, badgeScaleIn)
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -509,7 +568,7 @@ private fun TopWavyHeader(
         LinearWavyProgressIndicator(
             progress = { animatedProgress },
             modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.primary,
+            color = progressColor,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
         )
 
@@ -523,60 +582,65 @@ private fun TopWavyHeader(
                 onSelectCategory = onSelectCategory
             )
 
-            val badgeMotion = MaterialTheme.motionScheme
-            val badgeFadeIn = badgeMotion.defaultEffectsSpec<Float>()
-            val badgeFadeOut = badgeMotion.fastEffectsSpec<Float>()
-            val badgeScaleIn = badgeMotion.defaultSpatialSpec<Float>()
-            val badgeScaleOut = badgeMotion.fastSpatialSpec<Float>()
+            Box(contentAlignment = Alignment.Center) {
+                TabCompletionBurst(
+                    triggerCount = burstTrigger,
+                    modifier = Modifier.requiredSize(width = 160.dp, height = 96.dp)
+                )
 
-            AnimatedContent(
-                targetState = statusNotice,
-                transitionSpec = {
-                    (fadeIn(badgeFadeIn) +
-                        scaleIn(initialScale = 0.88f, animationSpec = badgeScaleIn))
-                        .togetherWith(
-                            fadeOut(badgeFadeOut) +
-                                scaleOut(targetScale = 0.88f, animationSpec = badgeScaleOut)
-                        )
-                },
-                label = "header_right_badge"
-            ) { notice ->
-                if (notice != null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ) {
-                        Text(
-                            text = notice,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                } else {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ) {
-                        val counterStyle = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 14.sp,
-                            fontFeatureSettings = "tnum"
-                        )
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RollingIntegerText(value = doneCount, style = counterStyle)
-                            Text(
-                                text = " / ",
-                                style = counterStyle,
-                                maxLines = 1,
-                                softWrap = false
+                AnimatedContent(
+                    targetState = statusNotice,
+                    transitionSpec = {
+                        (fadeIn(badgeFadeIn) +
+                            scaleIn(initialScale = 0.88f, animationSpec = badgeScaleIn))
+                            .togetherWith(
+                                fadeOut(badgeFadeOut) +
+                                    scaleOut(targetScale = 0.88f, animationSpec = badgeScaleOut)
                             )
-                            RollingIntegerText(value = totalCount, style = counterStyle)
+                    },
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = badgePopScale.value
+                        scaleY = badgePopScale.value
+                    },
+                    label = "header_right_badge"
+                ) { notice ->
+                    if (notice != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = counterBg,
+                            contentColor = counterFg
+                        ) {
+                            val counterStyle = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 14.sp,
+                                fontFeatureSettings = "tnum"
+                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RollingIntegerText(value = doneCount, style = counterStyle)
+                                Text(
+                                    text = " / ",
+                                    style = counterStyle,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                RollingIntegerText(value = totalCount, style = counterStyle)
+                            }
                         }
                     }
                 }

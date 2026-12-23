@@ -67,9 +67,21 @@ class KirokuViewModel(application: Application) : AndroidViewModel(application) 
             preferences.prefsFlow
                 .map { it.selectedCategory }
                 .distinctUntilChanged()
-                .flatMapLatest { category -> repository.observeCategory(category) }
-                .collect { items ->
-                    _uiState.update { it.copy(entries = items) }
+                .flatMapLatest { category ->
+                    repository.observeCategory(category).map { items -> category to items }
+                }
+                .collect { (category, items) ->
+                    _uiState.update { state ->
+                        val sameCategory = state.loadedCategory == category
+                        val prevComplete = sameCategory && state.totalCount > 0 && state.doneCount == state.totalCount
+                        val nextComplete = items.isNotEmpty() && items.all { it.isDone }
+                        val celebrateIncrement = if (sameCategory && !prevComplete && nextComplete) 1 else 0
+                        state.copy(
+                            loadedCategory = category,
+                            entries = items,
+                            tabCelebrationCount = state.tabCelebrationCount + celebrateIncrement
+                        )
+                    }
                 }
         }
     }

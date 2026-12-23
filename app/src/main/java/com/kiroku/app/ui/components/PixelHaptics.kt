@@ -34,6 +34,17 @@ class PixelHaptics(
         }
     }
 
+    fun tabComplete() {
+        val played = playComposition {
+            addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.7f)
+            addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.9f, 40)
+            addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 1.0f, 110)
+        }
+        if (!played) {
+            composeHaptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+    }
+
     fun unmark() {
         if (!playComposition { addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.55f) }) {
             composeHaptics.performHapticFeedback(HapticFeedbackType.ContextClick)

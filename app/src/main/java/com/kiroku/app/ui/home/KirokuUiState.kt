@@ -8,6 +8,7 @@ import com.kiroku.app.data.StatusFilter
 
 data class KirokuUiState(
     val selectedCategory: String = MediaCategory.ANIME,
+    val loadedCategory: String = "",
     val categoryNavDirection: Int = 1,
     val entries: List<MediaEntryEntity> = emptyList(),
     val statusFilter: StatusFilter = StatusFilter.ALL,
@@ -18,7 +19,8 @@ data class KirokuUiState(
     val searchQuery: String = "",
     val addSheetOpen: Boolean = false,
     val editingEntry: MediaEntryEntity? = null,
-    val statusNotice: String? = null
+    val statusNotice: String? = null,
+    val tabCelebrationCount: Int = 0
 ) {
     val totalCount: Int
         get() = entries.size
